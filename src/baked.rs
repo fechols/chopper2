@@ -82,6 +82,7 @@ pub fn load(clock: &dyn Fn() -> u64, out: &mut dyn Write) -> (World, Option<Prep
     let mut step = |label: &str| {
         let now = clock();
         let _ = writeln!(out, "start-up: {label} {} ms", (now - t) / 1000);
+        crate::loaded(label);
         t = now;
     };
     let index: Index = postcard::from_bytes(include_bytes!(concat!(env!("OUT_DIR"), "/world.idx"))).unwrap();

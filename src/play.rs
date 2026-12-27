@@ -276,6 +276,7 @@ fn flight<'w>(
         Play::demo(world, setup, prepared)
     };
     let _ = writeln!(out, "the world and the game ready in {} ms", (crate::time_us() - t) / 1000);
+    crate::loaded("ready");
     let t = crate::time_us();
     if option_env!("CHOPPER_SCENARIO") == Some("physics") {
         crate::aircraft::checks::run(world, &mut play.game);
@@ -291,6 +292,7 @@ fn flight<'w>(
         chopper2_game::life::turbo::population(crate::cpu_count())
     );
     let _ = writeln!(out, "flight clock at {} s, preflight in {} ms", start / 60, (crate::time_us() - t) / 1000);
+    crate::loaded("preflight");
 
     let mut audio = sound::Sound::new();
     // The tick the message the radio's voice last said came at (shown again, as by Repeat, it is said

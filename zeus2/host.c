@@ -25,6 +25,8 @@ static void nap(double ms)
 uint32_t role(void) { return turboRank(); }
 uint32_t roles(void) { return turboCount(); }
 void render_delay(uint32_t ms) { nap(ms); }
+/* How far start-up is, for the bar under the console's mark. */
+void loading(float part) { zeusLoadingProgress(part); }
 double micros(void) { return performanceNow() * 1000; }
 void log_line(const char *p, size_t n)
 {

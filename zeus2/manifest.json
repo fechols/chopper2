@@ -7,6 +7,7 @@
     "violence"
   ],
   "entry": "main.wasm",
+  "buffering": "triple",
   "pipelines": "pipelines.bin",
   "shaders": [
     "cast.vert.spv",

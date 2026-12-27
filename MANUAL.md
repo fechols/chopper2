@@ -10,7 +10,7 @@ Each Turbo rank runs its own copy of the program with a private 4 GiB address sp
 
 ## Build and play
 
-Use matching Zeus 2 SDK and player builds from [commit bcecd75](https://github.com/fechols/zeus2/commit/bcecd75) or later. The SDK must provide `<webpromise.h>` and the player the `web.v2` calls. Older releases with the synchronous SDK cannot build or play this cartridge.
+Use matching Zeus 2 SDK and player builds that have `zeusLoadingProgress`, which the game calls to drive the console's loading bar. The SDK must also provide `<webpromise.h>` and the player the `web.v2` calls. Older releases with the synchronous SDK cannot build or play this cartridge.
 
 1. Check out Zeus 2 next to this repository as `../zeus2`. Follow its build instructions and run `cargo build --locked --release -p zeus2` and `cargo build --locked --release -p zeus-cart --features tool` there.
 2. Install Rust with rustup, [WASI SDK 35](https://github.com/WebAssembly/wasi-sdk/releases), Python 3.10 or later, and the Vulkan SDK tools `glslc` and `spirv-val`. Set `WASI_SDK` if you installed it outside the Zeus 2 SDK's default location.

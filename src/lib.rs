@@ -39,6 +39,28 @@ unsafe extern "C" {
     fn role() -> u32;
     fn roles() -> u32;
     fn quit(code: i32) -> !;
+    fn loading(part: f32);
+}
+
+/// Tell the console's loading bar how far start-up is. The flight rank's
+/// steps are the longest path to the first picture. Each has the share
+/// of that time it took on a Raspberry Pi 5.
+pub fn loaded(step: &str) {
+    let part = match step {
+        "island" => 0.26,
+        "heights" => 0.39,
+        "sun" => 0.40,
+        "flight ground" => 0.57,
+        "navigation" => 0.58,
+        "models and scenery" => 0.64,
+        "ready" => 0.67,
+        "preflight" => 0.87,
+        _ => return,
+    };
+    if cpu_id() == 0 {
+        // SAFETY: the host takes a number.
+        unsafe { loading(part) }
+    }
 }
 
 pub struct Console;

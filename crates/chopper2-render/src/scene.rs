@@ -156,10 +156,8 @@ impl SceneRenderer {
     pub fn settle(&mut self, world: &World) {
         let sky = Sky { flash: 0.0, ..self.sky };
         let light = (!sky.plain()).then(|| sky.light(&world.terrain.look));
-        self.terrain.prepare(&world.terrain);
-        self.terrain.weather(&world.terrain, light.as_ref(), true);
+        self.terrain.weather(light.as_ref());
         self.objects.light = light;
-        self.objects.relight_all();
         self.wire.level = if self.night_vision { 1.0 } else { 0.0 };
         // The windscreen as wet as a quarter of a minute of this weather leaves it.
         self.glass.clear();
@@ -200,7 +198,7 @@ impl SceneRenderer {
         list.clear = [0, 1, 2].map(|k| (haze[k] * (1.0 + crate::weather::FLASH * sky.flash)).min(1.0));
         list.fog = Some(Fog { colour: haze, start: fog_start, end: fog_end });
         list.flash = sky.flash * (1.0 + 1.5 * sky.night);
-        self.terrain.weather(&world.terrain, weather, false);
+        self.terrain.weather(weather);
         self.objects.light = weather.copied();
         // (The clouds' puffs are in the light of the air at the eye: over the layer the clear sky's, of
         // that hour.)
@@ -298,7 +296,7 @@ impl SceneRenderer {
         self.terrain.draw(list, &world.terrain, &world.heightfield, camera, shadows.then_some(&self.shadow));
         crate::probe::lap(6);
         if self.shadow.own_active {
-            self.own_shadow.draw(list, self.terrain.patches(&world.terrain), camera, &self.shadow);
+            self.own_shadow.triangles = self.terrain.draw_own(list, &world.terrain, camera, &self.shadow);
         } else {
             self.own_shadow.triangles = 0;
         }

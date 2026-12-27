@@ -201,6 +201,55 @@ impl Sky {
     }
 }
 
+/// What the weather goes by for a class of ground: how much snow it holds (steep rock little), how
+/// late it goes white (roads and pads last), how much of it puddles stand on (level made ground, and
+/// the fields' and the sand's hollows), and its kind. `Light::ground` and the GPU (`world`) both
+/// light the ground by these.
+pub fn ground_traits(class: Class) -> [f32; 4] {
+    let (up, late) = match class {
+        Class::Rock => (0.45, 0.0),
+        Class::Scree => (0.7, 0.0),
+        Class::Road | Class::Pad | Class::PadMark => (1.0, 0.3),
+        Class::Forest => (0.8, 0.1),
+        _ => (1.0, 0.0),
+    };
+    let (holds, kind) = match class {
+        Class::Water | Class::Shallow => (0.0, WATER),
+        Class::Snow => (0.0, SNOW_GROUND),
+        Class::Road | Class::Pad | Class::PadMark => (0.38, HARD_GROUND),
+        Class::FieldA | Class::FieldB | Class::Sand => (0.26, 0.0),
+        _ => (0.0, 0.0),
+    };
+    [up, late, holds, kind]
+}
+
+/// The kinds of ground in `ground_traits`: hard (a wet road is darker than wet grass), water (not lit:
+/// it takes the sky's brightness) and snow (snow already). 0 is any other.
+const HARD_GROUND: f32 = 1.0;
+const WATER: f32 = 2.0;
+const SNOW_GROUND: f32 = 3.0;
+
+/// The numbers the GPU lights the ground by (the `World` block of `world.glsl`, as many `vec4`):
+/// `light`, or None for the world as it was baked; `shaded`, each class's colour in shadow as baked.
+/// What `Light::ground` works out per vertex, the GPU works out from these.
+pub const WORLD: usize = 5 + 3 * Class::ALL.len();
+pub fn world(light: Option<&Light>, shaded: &[[u8; 4]]) -> Vec<[f32; 4]> {
+    let l = light.copied().unwrap_or(Light { ambient: 0.0, sun: 0.0, tint: [1.0; 3], wet: 1.0, depth: 0.0, base: 0.0, pool: [0.0; 3], mist: 0.0, mist_colour: [0.0; 3] });
+    let mut w = Vec::with_capacity(WORLD);
+    w.push([l.ambient, l.sun, l.wet, l.depth]);
+    w.push([l.tint[0], l.tint[1], l.tint[2], l.base]);
+    w.push([l.pool[0], l.pool[1], l.pool[2], if l.mist > 0.0 { l.mist.min(1.0) * 0.9 } else { 0.0 }]);
+    w.push([l.mist_colour[0], l.mist_colour[1], l.mist_colour[2], light.is_some() as u32 as f32]);
+    w.push([SNOW[0], SNOW[1], SNOW[2], mist_top(l.mist)]);
+    w.extend(Class::ALL.iter().map(|&c| {
+        let a = albedo(c);
+        [a[0], a[1], a[2], 0.0]
+    }));
+    w.extend((0..Class::ALL.len()).map(|k| shaded.get(k).map_or([0.0; 4], |s| [s[0] as f32 / 255.0, s[1] as f32 / 255.0, s[2] as f32 / 255.0, 0.0])));
+    w.extend(Class::ALL.iter().map(|&c| ground_traits(c)));
+    w
+}
+
 impl Light {
     /// The light in steps coarse enough that slowly changing weather re-colours the world only now and
     /// then, not every frame.
@@ -296,30 +345,18 @@ impl Light {
             2
         };
         let direct = (c[m] / a[m] - self.base).max(0.0);
-        // Steep ground (rock) holds little, roads and pads are the last to go white, snow is snow already.
-        let (up, late) = match class {
-            Class::Rock => (0.45, 0.0),
-            Class::Scree => (0.7, 0.0),
-            Class::Road | Class::Pad | Class::PadMark => (1.0, 0.3),
-            Class::Forest => (0.8, 0.1),
-            _ => (1.0, 0.0),
-        };
+        let [up, late, holds, kind] = ground_traits(class);
         let cover = self.cover(up, (key + late).min(1.0));
         // How wet it is, 0 to 1. Water stands on level made ground and in the fields' and the sand's
         // hollows, the lowest first, and shows the sky; a wet road is darker than wet grass.
         let damp = ((1.0 - self.wet) * 5.0).clamp(0.0, 1.0);
-        let (holds, hard) = match class {
-            Class::Road | Class::Pad | Class::PadMark => (0.38, true),
-            Class::FieldA | Class::FieldB | Class::Sand => (0.26, false),
-            _ => (0.0, false),
-        };
         if pool < holds && damp > 0.25 + 1.8 * pool && cover < 0.5 {
             let p = [self.pool[0] * self.tint[0], self.pool[1] * self.tint[1], self.pool[2] * self.tint[2]];
             return (bytes(p), [p[0] * 0.85, p[1] * 0.85, p[2] * 0.85]);
         }
-        let wet = match class {
-            Class::Snow => 1.0,
-            _ if hard => self.wet * (1.0 - 0.15 * damp),
+        let wet = match kind {
+            SNOW_GROUND => 1.0,
+            HARD_GROUND => self.wet * (1.0 - 0.15 * damp),
             _ => self.wet,
         };
         let a = [a[0] * wet, a[1] * wet, a[2] * wet];

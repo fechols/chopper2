@@ -26,6 +26,8 @@ _Noreturn void quit(int code);
 enum { SAMPLER_BINDING = 1 };
 
 enum { H = CHOPPER_RENDER_HEIGHT, BLOCK_WORDS = 60, BLOCK_BYTES = 4 * BLOCK_WORDS, BLOCK_STEP = 256 };
+/* What a lit draw is lit by: words after its block's own (push.glsl's LIT). */
+enum { LIT_WORDS = 16 };
 static uint32_t scene_width, scene_height;
 
 uint32_t zg_render_height(void) { return H; }
@@ -52,13 +54,16 @@ uint32_t zg_logical_width(void)
 }
 
 /* What a frame has room for (frame.rs's arrays). */
+/* After a frame's own vertices and indices, those kept from frame to frame
+ * (chopper2-render's `Keep`). */
+enum { KEPT_VERTICES = 600000, KEPT_INDICES = 1500000 };
 enum { VERTICES = 350000, INDICES = 1000000, LINE_VERTICES = 6 * 8192, GLASS_VERTICES = 6 * 1024, BLOCKS = 16384 };
 
 typedef struct {
     uint32_t kind, indexed, first, count, base;
     float depth[2];
     float bias[2];              /* units, slope factor */
-    uint32_t block[BLOCK_WORDS];
+    uint32_t block[BLOCK_WORDS + LIT_WORDS];
 } zg_draw;
 
 typedef struct {
@@ -67,6 +72,11 @@ typedef struct {
     float bias[2];
     uint32_t clip[16];
 } zg_cast;
+
+/* Part of a kept array that the GPU has not yet. */
+typedef struct {
+    uint32_t stream, first, count;     /* 0 positions, 1 colours, 2 in shadow, 3 indices */
+} zg_span;
 
 typedef struct {
     /* The arrays, where the GPU before saw them (sues_gpu_addr's). */
@@ -82,6 +92,11 @@ typedef struct {
     /* How much of the arrays the frame uses. */
     uint32_t n_vert, n_idx;
     uint32_t letters, n_letters;
+    uint32_t kept[4];
+    const zg_span *spans;
+    uint32_t n_spans;
+    const float *world;         /* the World block, n_world vec4s (none: no ground) */
+    uint32_t n_world;
 } zg_frame_t;
 
 #define DEPTH WGPUTextureFormat_Depth32Float
@@ -104,7 +119,8 @@ static WGPUShaderModule text_vs, text_fs;
 static WGPURenderPipeline text_pipe;
 static WGPUBindGroup font_group;
 static WGPUBuffer text_buf;
-static WGPUBuffer pos_buf, col_buf, shade_buf, idx_buf, line_pos_buf, line_col_buf, glass_buf, block_buf;
+static WGPUBuffer pos_buf, col_buf, shade_buf, idx_buf, line_pos_buf, line_col_buf, glass_buf, block_buf, world_buf;
+static WGPUShaderModule ground_vs, own_fs, lit_vs;
 static uint8_t *stage;                  /* a frame's blocks */
 static uint32_t staged;
 static WGPUTextureView frame_view, frame_depth_view, atlas_view;
@@ -381,7 +397,10 @@ static WGPUBindGroup font_make(WGPUBindGroupLayout layout, const uint8_t *mask, 
 /* ---- Pipelines ---- */
 
 /* Scene draw IDs are shared with src/frame.rs. */
-enum { K_FLAT, K_RECEIVER, K_OVERLAY, K_DECAL, K_CAST, K_LINE, K_TEXT, K_DROP, K_FXAA, K_SMOKE = 9, K_UPSCALE };
+enum { K_FLAT, K_RECEIVER, K_OVERLAY, K_DECAL, K_CAST, K_LINE, K_TEXT, K_DROP, K_FXAA, K_SMOKE = 9, K_UPSCALE,
+       K_GROUND, K_GROUND_FLAT, K_GROUND_OWN, K_LIT, K_LIT_RECEIVER };
+/* The light the ground is lit by (world.glsl's World block), in vec4s. */
+enum { WORLD_WORDS = 4 * (5 + 3 * 15) };
 
 static WGPUVertexAttribute attribute(WGPUVertexFormat format, uint32_t offset, uint32_t location)
 {
@@ -406,6 +425,13 @@ static WGPURenderPipeline pipeline_make(int kind, int32_t units, float slope)
     case K_FLAT: nb = 2, depth = write = cull = true; break;
     case K_RECEIVER: vs = receiver_vs, fs = receiver_fs, nb = 3, depth = write = cull = true; break;
     case K_OVERLAY: vs = receiver_vs, fs = receiver_fs, nb = 3, depth = cull = true; break;
+    /* The ground, lit here: its third array is not a colour. */
+    case K_GROUND: vs = ground_vs, fs = receiver_fs, nb = 3, depth = write = cull = true; break;
+    case K_GROUND_FLAT: vs = ground_vs, nb = 3, depth = write = cull = true; break;
+    case K_GROUND_OWN: vs = ground_vs, fs = own_fs, nb = 3, depth = cull = true; break;
+    /* Meshes lit here: their second and third arrays are what to light. */
+    case K_LIT: vs = lit_vs, nb = 3, depth = write = cull = true; break;
+    case K_LIT_RECEIVER: vs = lit_vs, fs = receiver_fs, nb = 3, depth = write = cull = true; break;
     case K_DECAL: nb = 2, depth = true; break;
     case K_TEXT: vs = text_vs, fs = text_fs, scene = false; break;
     case K_LINE: nb = 2, scene = false; break;
@@ -537,39 +563,47 @@ void zg_init(uint32_t atlas_size, const uint8_t *mask, uint32_t width, uint32_t 
     screen_format = WGPUTextureFormat_RGBA8Unorm;
     printf("Chopper 2: RGBA8 colour, Depth32Float Z\n");
 
-    pos_buf = buffer_make(VERTICES * 12, WGPUBufferUsage_Vertex);
-    col_buf = buffer_make(VERTICES * 4, WGPUBufferUsage_Vertex);
-    shade_buf = buffer_make(VERTICES * 4, WGPUBufferUsage_Vertex);
-    idx_buf = buffer_make(INDICES * 2, WGPUBufferUsage_Index);
+    pos_buf = buffer_make((VERTICES + KEPT_VERTICES) * 12, WGPUBufferUsage_Vertex);
+    col_buf = buffer_make((VERTICES + KEPT_VERTICES) * 4, WGPUBufferUsage_Vertex);
+    shade_buf = buffer_make((VERTICES + KEPT_VERTICES) * 4, WGPUBufferUsage_Vertex);
+    idx_buf = buffer_make((INDICES + KEPT_INDICES) * 2, WGPUBufferUsage_Index);
     line_pos_buf = buffer_make(LINE_VERTICES * 12, WGPUBufferUsage_Vertex);
     line_col_buf = buffer_make(LINE_VERTICES * 4, WGPUBufferUsage_Vertex);
     text_buf = buffer_make(TEXT_VERTICES * 24, WGPUBufferUsage_Vertex);
     glass_buf = buffer_make(GLASS_VERTICES * 24, WGPUBufferUsage_Vertex);
     block_buf = buffer_make(BLOCKS * BLOCK_STEP, WGPUBufferUsage_Uniform);
+    world_buf = buffer_make(4 * WORLD_WORDS, WGPUBufferUsage_Uniform);
     stage = malloc(BLOCKS * BLOCK_STEP);
     need(stage != NULL, "room for a frame's blocks");
 
     /* (The atlas is half as high as it is wide, and depth alone.) */
     atlas_view = target_make(atlas_size, atlas_size / 2, DEPTH);
 
-    /* Group 0: a draw's block, at the offset the draw gives. */
-    WGPUBindGroupLayoutEntry block = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
-    block.binding = 0;
-    block.visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
-    block.buffer.type = WGPUBufferBindingType_Uniform;
-    block.buffer.hasDynamicOffset = true;
+    /* Group 0: a draw's block, at the offset the draw gives, and the
+     * frame's light for what the GPU lights (the same for every draw). */
+    WGPUBindGroupLayoutEntry block[2] = { WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT };
+    block[0].binding = 0;
+    block[0].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
+    block[0].buffer.type = WGPUBufferBindingType_Uniform;
+    block[0].buffer.hasDynamicOffset = true;
+    block[1].binding = 1;
+    block[1].visibility = WGPUShaderStage_Vertex;
+    block[1].buffer.type = WGPUBufferBindingType_Uniform;
     WGPUBindGroupLayoutDescriptor layout_desc = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
-    layout_desc.entryCount = 1;
-    layout_desc.entries = &block;
+    layout_desc.entryCount = 2;
+    layout_desc.entries = block;
     WGPUBindGroupLayout block_layout = wgpuDeviceCreateBindGroupLayout(device, &layout_desc);
-    WGPUBindGroupEntry e = WGPU_BIND_GROUP_ENTRY_INIT;
-    e.binding = 0;
-    e.buffer = block_buf;
-    e.size = BLOCK_BYTES;
+    WGPUBindGroupEntry e[2] = { WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT };
+    e[0].binding = 0;
+    e[0].buffer = block_buf;
+    e[0].size = BLOCK_BYTES + 4 * LIT_WORDS;
+    e[1].binding = 1;
+    e[1].buffer = world_buf;
+    e[1].size = 4 * WORLD_WORDS;
     WGPUBindGroupDescriptor group_desc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
     group_desc.layout = block_layout;
-    group_desc.entryCount = 1;
-    group_desc.entries = &e;
+    group_desc.entryCount = 2;
+    group_desc.entries = e;
     block_group = wgpuDeviceCreateBindGroup(device, &group_desc);
 
     /* Group 1: the atlas for the scene, a frame for what is drawn over one. */
@@ -592,6 +626,8 @@ void zg_init(uint32_t atlas_size, const uint8_t *mask, uint32_t width, uint32_t 
     cast_vs = module_of("cast.vert.spv");
     flat_vs = module_of("flat.vert.spv"), flat_fs = module_of("flat.frag.spv");
     receiver_vs = module_of("receiver.vert.spv"), receiver_fs = module_of("receiver.frag.spv");
+    ground_vs = module_of("ground.vert.spv"), own_fs = module_of("own.frag.spv");
+    lit_vs = module_of("lit.vert.spv");
     drop_vs = module_of("drop.vert.spv"), drop_fs = module_of("drop.frag.spv");
     fxaa_fs = module_of("fxaa.frag.spv");
 
@@ -610,6 +646,11 @@ void zg_init(uint32_t atlas_size, const uint8_t *mask, uint32_t width, uint32_t 
     pipeline_of(K_FLAT, plain);
     pipeline_of(K_RECEIVER, plain);
     pipeline_of(K_OVERLAY, overlay);
+    pipeline_of(K_GROUND, plain);
+    pipeline_of(K_GROUND_FLAT, plain);
+    pipeline_of(K_GROUND_OWN, overlay);
+    pipeline_of(K_LIT, plain);
+    pipeline_of(K_LIT_RECEIVER, plain);
     pipeline_of(K_DECAL, overlay);
     pipeline_of(K_SMOKE, plain);
     pipeline_of(K_CAST, (float[2]){512, 1.5f});
@@ -632,15 +673,26 @@ static void put(WGPUBuffer to, uint32_t gpu_addr, uint64_t bytes)
  * WebGPU's has y up. */
 static uint32_t block_put(const uint32_t *block, unsigned words)
 {
-    if (staged >= BLOCKS * BLOCK_STEP) return 0;
+    /* The block before, where this is the same: a run of draws (the terrain's
+     * nodes) has one between them. */
+    static const uint32_t *last;
+    static unsigned last_words;
+    static uint32_t last_at;
+    if (staged && last_words == words && !memcmp(last, block, 4 * words)) return last_at;
+    /* (A lit draw's block is longer than a step: it takes two. Every
+     * block is bound as long as the longest, so one step stays free.) */
+    uint32_t bytes = 4 * words > BLOCK_STEP ? 2 * BLOCK_STEP : BLOCK_STEP;
+    last = block, last_words = words, last_at = 0;
+    if (staged + bytes + BLOCK_STEP > BLOCKS * BLOCK_STEP) return 0;
     float *to = (float *)(stage + staged);
     memcpy(to, block, 4 * words);
-    memset((uint8_t *)to + 4 * words, 0, BLOCK_STEP - 4 * words);
+    memset((uint8_t *)to + 4 * words, 0, bytes - 4 * words);
 #ifdef CHOPPER_Y_UP
     to[1] = -to[1], to[5] = -to[5], to[9] = -to[9], to[13] = -to[13];
 #endif
-    staged += BLOCK_STEP;
-    return staged - BLOCK_STEP;
+    last_at = staged;
+    staged += bytes;
+    return last_at;
 }
 
 static void draw(WGPURenderPassEncoder pass, uint32_t indexed, uint32_t first, uint32_t count, uint32_t base)
@@ -664,6 +716,19 @@ uint32_t zg_frame(const zg_frame_t *f, uint64_t tag, uint32_t height, uint32_t f
     put(col_buf, f->col, (uint64_t)f->n_vert * 4);
     put(shade_buf, f->shade, (uint64_t)f->n_vert * 4);
     put(idx_buf, f->idx, (uint64_t)f->n_idx * 2);
+    /* What is new in the kept arrays, to where the frame's own end. */
+    for (uint32_t i = 0; i < f->n_spans; i++) {
+        const zg_span *s = &f->spans[i];
+        static const uint32_t stride[4] = { 12, 4, 4, 2 };
+        need(s->stream < 4 && (uint64_t)s->first + s->count <= (s->stream == 3 ? KEPT_INDICES : KEPT_VERTICES), "room for the kept arrays");
+        WGPUBuffer to = s->stream == 0 ? pos_buf : s->stream == 1 ? col_buf : s->stream == 2 ? shade_buf : idx_buf;
+        uint64_t unit = stride[s->stream], base = s->stream == 3 ? INDICES : VERTICES;
+        wgpuQueueWriteBuffer(queue, to, (base + s->first) * unit, (const uint8_t *)ram(f->kept[s->stream]) + s->first * unit, (s->count * unit + 3) & ~3ull);
+    }
+    if (f->n_world) {
+        need(f->n_world * 4 == WORLD_WORDS, "the world's light as the shaders have it");
+        wgpuQueueWriteBuffer(queue, world_buf, 0, f->world, 4 * WORLD_WORDS);
+    }
     put(line_pos_buf, f->line_pos, (uint64_t)f->n_line * 12);
     put(line_col_buf, f->line_col, (uint64_t)f->n_line * 4);
     put(text_buf, f->letters, (uint64_t)f->n_letters * 24);
@@ -686,6 +751,7 @@ uint32_t zg_frame(const zg_frame_t *f, uint64_t tag, uint32_t height, uint32_t f
         wgpuRenderPassEncoderSetVertexBuffer(pass, 0, pos_buf, 0, WGPU_WHOLE_SIZE);
         wgpuRenderPassEncoderSetIndexBuffer(pass, idx_buf, WGPUIndexFormat_Uint16, 0, WGPU_WHOLE_SIZE);
         const zg_cast *now = NULL;
+        uint32_t bound = 0;
         for (uint32_t i = 0; i < f->n_casts; i++) {
             const zg_cast *c = &f->casts[i];
             if (!now || now->bias[0] != c->bias[0] || now->bias[1] != c->bias[1])
@@ -697,7 +763,8 @@ uint32_t zg_frame(const zg_frame_t *f, uint64_t tag, uint32_t height, uint32_t f
             }
             now = c;
             uint32_t at = block_put(c->clip, 16);
-            wgpuRenderPassEncoderSetBindGroup(pass, 0, block_group, 1, &at);
+            if (i == 0 || at != bound) wgpuRenderPassEncoderSetBindGroup(pass, 0, block_group, 1, &at);
+            bound = at;
             draw(pass, c->indexed, c->first, c->count, c->base);
         }
         wgpuRenderPassEncoderEnd(pass);
@@ -728,6 +795,7 @@ uint32_t zg_frame(const zg_frame_t *f, uint64_t tag, uint32_t height, uint32_t f
         wgpuRenderPassEncoderSetVertexBuffer(pass, 2, shade_buf, 0, WGPU_WHOLE_SIZE);
         wgpuRenderPassEncoderSetIndexBuffer(pass, idx_buf, WGPUIndexFormat_Uint16, 0, WGPU_WHOLE_SIZE);
         const zg_draw *now = NULL;
+        uint32_t bound = 0;
         for (uint32_t i = 0; i < f->n_draws; i++) {
             const zg_draw *d = &f->draws[i];
             if (!now || (now->kind == K_SMOKE) != (d->kind == K_SMOKE))
@@ -737,8 +805,10 @@ uint32_t zg_frame(const zg_frame_t *f, uint64_t tag, uint32_t height, uint32_t f
             if (!now || now->depth[0] != d->depth[0] || now->depth[1] != d->depth[1])
                 wgpuRenderPassEncoderSetViewport(pass, 0.0f, 0.0f, (float)scene_width, (float)scene_height, d->depth[0], d->depth[1]);
             now = d;
-            uint32_t at = block_put(d->block, BLOCK_WORDS);
-            wgpuRenderPassEncoderSetBindGroup(pass, 0, block_group, 1, &at);
+            bool lit = d->kind == K_LIT || d->kind == K_LIT_RECEIVER;
+            uint32_t at = block_put(d->block, lit ? BLOCK_WORDS + LIT_WORDS : BLOCK_WORDS);
+            if (i == 0 || at != bound) wgpuRenderPassEncoderSetBindGroup(pass, 0, block_group, 1, &at);
+            bound = at;
             draw(pass, d->indexed, d->first, d->count, d->base);
         }
         wgpuRenderPassEncoderEnd(pass);

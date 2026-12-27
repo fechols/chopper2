@@ -14,7 +14,7 @@ use chopper_world::models::{Indexed, Model, Placed, index};
 use chopper_world::terrain::Look;
 
 use crate::camera::{Camera, Frustum};
-use crate::list::{DrawList, Kind};
+use crate::list::{DrawList, Kept, Kind, Lit};
 use crate::shadow::Rect;
 use crate::weather::{Light, hash};
 
@@ -34,52 +34,55 @@ pub fn placement(pos: Vec3, yaw: f32) -> Mat4 {
     Mat4::translation(pos.x, pos.y, pos.z) * Mat4::rotation_y(-yaw)
 }
 
-/// What a baked face is lit from (its colour, its normal in the world, how much of the sun the ground
-/// lets it have), to light it again in other weather.
-type Lit = ([f32; 3], Vec3, f32);
+/// What the GPU lights a scenery face from, besides its colour: its normal in the world, and how much
+/// of the sun the ground lets it have.
+type From = (Vec3, f32);
 
-/// An indexed mesh with its colours, ready to draw.
+/// An indexed mesh as the GPU lights it (`Kind::Lit`), ready to draw: each face's colour in full sun
+/// and its number for the snow in `col`, its normal and its share of the sun in `nrm`. Made once: no
+/// light or weather changes any of it.
 #[derive(Default)]
 struct Mesh {
     pos: Vec<[f32; 3]>,
     col: Vec<[u8; 4]>,
+    nrm: Vec<[u8; 4]>,
     idx: Vec<u16>,
-    /// Each face's colour's place in `col`, and what it is lit from.
-    faces: Vec<(u32, Lit)>,
+    /// Where it is kept on the GPU from frame to frame (its vertices and its indices), and which
+    /// positions those are: `changed` whenever they are written.
+    kept: core::cell::Cell<(Kept, Kept)>,
+    version: u64,
 }
 
 impl Mesh {
-    /// Faces (world space) and their colours, indexed.
-    fn new(tris: &[[Vec3; 3]], colours: &[[u8; 4]], from: &[Lit]) -> Self {
+    /// Faces (world space), their colours in full sun and what they are lit from, indexed; `key`
+    /// varies which faces the snow takes first.
+    fn new(tris: &[[Vec3; 3]], albedo: &[[f32; 3]], from: &[From], key: u32) -> Self {
         let ix = index(tris);
         let mut col = vec![[0, 0, 0, 255]; ix.pos.len()];
+        let mut nrm = vec![[128, 255, 128, 255]; ix.pos.len()];
         for (f, &s) in ix.slot.iter().enumerate() {
-            col[s as usize] = colours[f];
+            let [x, y, z] = ix.pos[s as usize];
+            col[s as usize] = Lit::colour(albedo[f], crate::weather::snow_key(x, y, z, hash(f as u32, key)));
+            nrm[s as usize] = Lit::normal(from[f].0, from[f].1);
         }
-        let faces = ix.slot.iter().zip(from).map(|(&s, &l)| (s as u32, l)).collect();
-        Self { pos: ix.pos, col, idx: ix.idx, faces }
+        Self { pos: ix.pos, col, nrm, idx: ix.idx, kept: Default::default(), version: 0 }
     }
 
-    /// Lights every face again: in `light`'s weather (`key` varies which faces the snow takes first),
-    /// or as baked.
-    fn relight(&mut self, light: Option<&Light>, look: &Look, key: u32) {
-        for (f, &(slot, (albedo, n, sunlit))) in self.faces.iter().enumerate() {
-            self.col[slot as usize] = match light {
-                Some(l) => {
-                    let [x, y, z] = self.pos[slot as usize];
-                    l.face(albedo, n, look.sun, sunlit, crate::weather::snow_key(x, y, z, hash(f as u32, key)), y)
-                }
-                None => lit(albedo, n, look, sunlit),
-            };
-        }
+    /// Its positions were written: they are other vertices to the GPU.
+    fn changed(&mut self) {
+        self.version += 1;
     }
 
     fn draw(&self, list: &mut DrawList) {
-        list.indexed(Kind::Flat, &self.pos, &self.col, &self.idx);
+        let (mut v, mut i) = self.kept.get();
+        list.kept(Kind::Lit, &mut v, self.version, &self.pos, &self.col, Some(&self.nrm), &mut i, &self.idx);
+        self.kept.set((v, i));
     }
 
     fn cast(&self, list: &mut DrawList, rect: &Rect, offset: (f32, f32)) {
-        list.cast(&self.pos, &self.idx, rect.light, rect.viewport, offset);
+        let (mut v, mut i) = self.kept.get();
+        list.cast_kept(&mut v, self.version, &self.pos, &mut i, &self.idx, rect.light, rect.viewport, offset);
+        self.kept.set((v, i));
     }
 }
 
@@ -97,15 +100,9 @@ struct Cell {
     hi: Vec3,
     near: Mesh,
     far: Mesh,
-    /// The light its colours are in (None: as baked).
-    lit: Option<Light>,
     /// Its far mesh's edges, for night vision (`wire`): made when first asked for.
     wire: Option<Vec<[[f32; 3]; 2]>>,
 }
-
-/// Scenery cells lit again in a frame, at most (the rest wait their turn in the old light).
-const RELIGHT: usize = 6;
-
 
 /// One unit to draw this frame.
 #[derive(Clone, Copy, Debug)]
@@ -154,19 +151,22 @@ pub struct ObjectRenderer {
     pub unit_lod_range: f32,
     /// Each unit model's indexed mesh, by the model's address (models live as long as the world).
     indexed: HashMap<usize, Indexed>,
+    /// Where each unit model's mesh is kept on the GPU (its vertices and its indices), likewise, and
+    /// each face's colour and normal as the GPU lights them (`Kind::Lit`), made when it is first drawn.
+    kept: HashMap<usize, (Kept, Kept)>,
+    paint: HashMap<usize, (Vec<[u8; 4]>, Vec<[u8; 4]>)>,
     /// Each unit model's radius, likewise.
     radius: HashMap<usize, f32>,
-    col: Vec<[u8; 4]>,
     /// The weather's light (None: the clear sky's, everything as baked).
     pub light: Option<Light>,
     pub stats: ObjectStats,
 }
 
-type Faces = (Vec<[Vec3; 3]>, Vec<[u8; 4]>, Vec<Lit>, Vec<[Vec3; 3]>, Vec<[u8; 4]>, Vec<Lit>, Vec<Tree>);
+type Faces = (Vec<[Vec3; 3]>, Vec<[f32; 3]>, Vec<From>, Vec<[Vec3; 3]>, Vec<[f32; 3]>, Vec<From>, Vec<Tree>);
 
 impl ObjectRenderer {
-    /// Bakes `placed` scenery (`near` and `far` models by index) into cells, lit by `look` and the
-    /// terrain's shadow.
+    /// Puts `placed` scenery (`near` and `far` models by index) into cells, each face with what the GPU
+    /// lights it from: `look`'s sun, and the terrain's shadow where it stands.
     pub fn new(near: &[Model], far: &[Model], placed: &[Placed], hf: &Heightfield, look: Look) -> Self {
         let mut grid: Vec<Option<Faces>> = (0..CELLS * CELLS).map(|_| None).collect();
         for p in placed {
@@ -186,8 +186,8 @@ impl ObjectRenderer {
             for (m, tris, cols, from) in [(&near[p.model], &mut cell.0, &mut cell.1, &mut cell.2), (&far[p.model], &mut cell.3, &mut cell.4, &mut cell.5)] {
                 for (k, t) in m.tris.iter().enumerate() {
                     let n = to_world.transform_dir(m.normal(k));
-                    cols.push(lit(m.albedo[k], n, &look, sunlit));
-                    from.push((m.albedo[k], n, sunlit));
+                    cols.push(m.albedo[k]);
+                    from.push((n, sunlit));
                     tris.push(t.map(|v| to_world.transform_point(v)));
                 }
             }
@@ -195,13 +195,14 @@ impl ObjectRenderer {
         let cells = grid
             .into_iter()
             .flatten()
-            .map(|(nt, nc, nf, ft, fc, ff,trees)| {
+            .enumerate()
+            .map(|(k, (nt, nc, nf, ft, fc, ff, trees))| {
                 let (mut lo, mut hi) = (Vec3::new(f32::MAX, f32::MAX, f32::MAX), Vec3::new(f32::MIN, f32::MIN, f32::MIN));
                 for v in nt.iter().flatten() {
                     lo = Vec3::new(lo.x.min(v.x), lo.y.min(v.y), lo.z.min(v.z));
                     hi = Vec3::new(hi.x.max(v.x), hi.y.max(v.y), hi.z.max(v.z));
                 }
-                Cell { trees, rest:None, far_rest:None, lo, hi, near: Mesh::new(&nt, &nc, &nf), far: Mesh::new(&ft, &fc, &ff), lit: None, wire: None }
+                Cell { trees, rest:None, far_rest:None, lo, hi, near: Mesh::new(&nt, &nc, &nf, k as u32), far: Mesh::new(&ft, &fc, &ff, k as u32), wire: None }
             })
             .collect();
         Self {
@@ -212,8 +213,9 @@ impl ObjectRenderer {
             unit_range: 4000.0,
             unit_lod_range: 400.0,
             indexed: HashMap::new(),
+            kept: HashMap::new(),
+            paint: HashMap::new(),
             radius: HashMap::new(),
-            col: Vec::new(),
             light: None,
             stats: ObjectStats::default(),
         }
@@ -240,9 +242,11 @@ impl ObjectRenderer {
                 && cell.trees.iter().any(|tree| env.burnt(tree.at));
             if !animate && !burnt && let Some(rest) = cell.rest.take() {
                 cell.near.pos = rest;
+                cell.near.changed();
             }
             if !burnt && let Some(rest) = cell.far_rest.take() {
                 cell.far.pos = rest;
+                cell.far.changed();
                 cell.wire = None;
             }
             if !animate && !burnt {
@@ -252,6 +256,7 @@ impl ObjectRenderer {
             // A whole 256 m cell can touch the fringe of the animated area.
             // Reset it in one contiguous copy and only deform the nearby trees.
             cell.near.pos.copy_from_slice(rest);
+            cell.near.changed();
             for tree in &cell.trees {
                 let root = tree.at;
                 let charred = burnt && env.burnt(root);
@@ -278,6 +283,7 @@ impl ObjectRenderer {
                     for &j in &cell.far.idx[tree.far.clone()] {
                         cell.far.pos[j as usize] = displace(far[j as usize]);
                     }
+                    cell.far.changed();
                     if cell.wire.is_some() {
                         cell.wire = None;
                     }
@@ -286,14 +292,14 @@ impl ObjectRenderer {
         }
     }
 
-    /// Lights all the scenery in `light` now (a still, a sudden change; `draw` does a few cells a frame).
-    pub fn relight_all(&mut self) {
-        let (want, look) = (self.light.map(|l| l.stepped()), self.look);
-        for (k, cell) in self.cells.iter_mut().enumerate().filter(|(_, c)| c.lit != want) {
-            cell.near.relight(want.as_ref(), &look, k as u32);
-            cell.far.relight(want.as_ref(), &look, k as u32);
-            cell.lit = want;
-        }
+    /// What the GPU lights a draw placed by `to_world` by: the weather's light or the clear sky's,
+    /// `sunlit` of the sun reaching it, snow lying on it if `snow`.
+    fn lit(&self, to_world: &Mat4, sunlit: f32, snow: bool) -> Lit {
+        let (ambient, direct, mist) = match &self.light {
+            Some(l) => (l.ambient, (1.0 - l.base) * l.sun, l.mist > 0.0),
+            None => (self.look.ambient, 1.0 - self.look.ambient, false),
+        };
+        Lit::placed(to_world, self.look.sun, sunlit, ambient, direct, snow && self.light.is_some(), mist)
     }
 
     /// Triangles of scenery in all (near versions).
@@ -312,12 +318,18 @@ impl ObjectRenderer {
     /// `m` and its spinners at `rotor` as casters into `rect`, placed by `to_box` (the model's space to
     /// the rect's box's).
     fn cast_model(&mut self, list: &mut DrawList, rect: &Rect, offset: (f32, f32), to_box: Mat4, m: &Model, rotor: f32, blur: bool) {
-        let ix = self.indexed(m);
-        list.cast(&ix.pos, &ix.idx, rect.light * to_box, rect.viewport, offset);
+        self.cast_one(list, rect, offset, rect.light * to_box, m);
         for s in &m.spinners {
-            let ix = self.indexed(s.part(blur));
-            list.cast(&ix.pos, &ix.idx, rect.light * to_box * s.at(rotor), rect.viewport, offset);
+            self.cast_one(list, rect, offset, rect.light * to_box * s.at(rotor), s.part(blur));
         }
+    }
+
+    /// `m`'s mesh as a caster by `to_light`: a model's is the same every frame, so it is kept.
+    fn cast_one(&mut self, list: &mut DrawList, rect: &Rect, offset: (f32, f32), to_light: Mat4, m: &Model) {
+        let key = m as *const Model as usize;
+        let ix = self.indexed.entry(key).or_insert_with(|| index(&m.tris));
+        let (v, i) = self.kept.entry(key).or_default();
+        list.cast_kept(v, 0, &ix.pos, i, &ix.idx, to_light, rect.viewport, offset);
     }
 
     /// Casts the helicopter around the cabin into `rect` (the cockpit's, whose box is in the cabin's eye
@@ -326,11 +338,9 @@ impl ObjectRenderer {
     /// rotor's shadow meets the mast's and the roof's across the panel.
     pub fn cast_cabin(&mut self, list: &mut DrawList, rect: &Rect, offset: (f32, f32), cabin_view: Mat4, own: &Own, hull: &Model) {
         let to_box = cabin_view * own.to_world;
-        let ix = self.indexed(hull);
-        list.cast(&ix.pos, &ix.idx, rect.light * to_box, rect.viewport, offset);
+        self.cast_one(list, rect, offset, rect.light * to_box, hull);
         for s in &own.model.spinners {
-            let ix = self.indexed(s.part(own.blur));
-            list.cast(&ix.pos, &ix.idx, rect.light * to_box * s.at(own.rotor), rect.viewport, offset);
+            self.cast_one(list, rect, offset, rect.light * to_box * s.at(own.rotor), s.part(own.blur));
         }
     }
 
@@ -399,18 +409,12 @@ impl ObjectRenderer {
             (c - camera.eye).length() - (hi - lo).length() * 0.5
         };
         list.to_eye(view);
-        let (want, look, mut relit) = (self.light.map(|l| l.stepped()), self.look, 0);
+        // (The scenery is in the world's space, each face with its own share of the sun.)
+        list.lit(self.lit(&Mat4::IDENTITY, 1.0, true));
         let (scenery_range, near_range) = (self.scenery_range, self.near_range);
-        for (k, cell) in self.cells.iter_mut().enumerate() {
+        for cell in self.cells.iter() {
             let d = distance(cell.lo, cell.hi);
             if d < scenery_range && frustum.sees(cell.lo, cell.hi) {
-                // The weather has changed since this cell was lit: light it again (a few a frame).
-                if cell.lit != want && relit < RELIGHT {
-                    cell.near.relight(want.as_ref(), &look, k as u32);
-                    cell.far.relight(want.as_ref(), &look, k as u32);
-                    cell.lit = want;
-                    relit += 1;
-                }
                 let mesh = if d < near_range { &cell.near } else { &cell.far };
                 // Preserve space for units, nearby island life and effects in the fixed Zeus list.
                 if d >= near_range && !list.room(mesh.pos.len() + 80_000, mesh.idx.len() + 100_000) {
@@ -444,26 +448,26 @@ impl ObjectRenderer {
         self.stats = stats;
     }
 
-    /// `m` lit face by face for its placement `to_world`, under modelview `view * to_world`; snow lies
-    /// on it if `snow` (not on what spins). Returns its triangles.
+    /// `m` for its placement `to_world`, under modelview `view * to_world`, from where the GPU keeps it
+    /// and lit there; snow lies on it if `snow` (not on what spins). Returns its triangles.
     fn draw_lit(&mut self, list: &mut DrawList, view: Mat4, to_world: Mat4, m: &Model, sunlit: f32, snow: bool) -> usize {
-        let look = self.look;
-        let light = self.light.map(|l| if snow { l } else { Light { depth: 0.0, ..l } });
-        let mut col = core::mem::take(&mut self.col);
-        let ix = self.indexed(m);
-        col.clear();
-        col.resize(ix.pos.len(), [0, 0, 0, 255]);
-        let height = to_world.transform_point(Vec3::default()).y;
-        for (k, &s) in ix.slot.iter().enumerate() {
-            let n = to_world.transform_dir(m.normal(k));
-            col[s as usize] = match &light {
-                Some(l) => l.face(m.albedo[k], n, look.sun, sunlit, hash(k as u32, 5), height),
-                None => lit(m.albedo[k], n, &look, sunlit),
-            };
-        }
+        let key = m as *const Model as usize;
+        let lit = self.lit(&to_world, sunlit, snow);
+        self.indexed(m);
+        let ix = &self.indexed[&key];
+        let (col, nrm) = self.paint.entry(key).or_insert_with(|| {
+            let mut col = vec![[0, 0, 0, 255]; ix.pos.len()];
+            let mut nrm = vec![[128, 255, 128, 255]; ix.pos.len()];
+            for (k, &s) in ix.slot.iter().enumerate() {
+                col[s as usize] = Lit::colour(m.albedo[k], hash(k as u32, 5));
+                nrm[s as usize] = Lit::normal(m.normal(k), 1.0);
+            }
+            (col, nrm)
+        });
+        let (v, i) = self.kept.entry(key).or_default();
         list.to_eye(view * to_world);
-        list.indexed(Kind::Flat, &ix.pos, &col, &ix.idx);
-        self.col = col;
+        list.lit(lit);
+        list.kept(Kind::Lit, v, 0, &ix.pos, col, Some(nrm), i, &ix.idx);
         m.tris.len()
     }
 }

@@ -20,8 +20,8 @@ use chopper_world::math::{Mat4, Vec3};
 use chopper_world::models::index;
 
 use crate::camera::Camera;
-use crate::list::{DrawList, Kind};
-use crate::shadow::{self, ShadowMap};
+use crate::list::{DrawList, Kept, Kind, Lit};
+use crate::shadow::ShadowMap;
 
 /// What the instruments show.
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -88,13 +88,12 @@ struct Piece {
     casts: bool,
     receives: bool,
     pos: Vec<[f32; 3]>,
-    slot: Vec<u16>,
-    normal: Vec<Vec3>,
-    albedo: Vec<[f32; 3]>,
     idx: Vec<u16>,
+    /// Each face's colour in full sun and its normal, as the GPU lights them (`Kind::Lit`): made once.
     col: Vec<[u8; 4]>,
-    /// Each face's colour in the cabin's shade, on its slot as `col`.
-    shade: Vec<[u8; 4]>,
+    nrm: Vec<[u8; 4]>,
+    /// Where it is kept on the GPU from frame to frame (its vertices and its indices).
+    kept: core::cell::Cell<(Kept, Kept)>,
 }
 
 pub struct CockpitRenderer {
@@ -179,18 +178,23 @@ impl CockpitRenderer {
             let mut piece = |motion: Motion, faces: &[usize], paint: &dyn Fn(usize) -> Option<[f32; 3]>| {
                 let tris: Vec<[Vec3; 3]> = faces.iter().map(|&k| m.tris[k]).collect();
                 let ix = index(&tris);
+                // Each face's colour and normal, as the GPU lights them (`Kind::Lit`): made here, once.
+                let mut col = vec![[0, 0, 0, 255]; ix.pos.len()];
+                let mut nrm = vec![[128, 255, 128, 255]; ix.pos.len()];
+                for (&k, &s) in faces.iter().zip(&ix.slot) {
+                    col[s as usize] = Lit::colour(paint(k).unwrap_or(m.albedo[k]), 0.0);
+                    nrm[s as usize] = Lit::normal(m.normal(k), 1.0);
+                }
                 pieces.push(Piece {
                     transform: part.transform,
                     motion,
                     casts: name == "cockpit.shell",
                     receives: name == "cockpit.shell" || name == "cockpit.fixed",
-                    col: vec![[0, 0, 0, 255]; ix.pos.len()],
-                    shade: vec![[0, 0, 0, 255]; ix.pos.len()],
+                    col,
+                    nrm,
                     idx: ix.idx,
                     pos: ix.pos,
-                    slot: ix.slot,
-                    normal: faces.iter().map(|&k| m.normal(k)).collect(),
-                    albedo: faces.iter().map(|&k| paint(k).unwrap_or(m.albedo[k])).collect(),
+                    kept: Default::default(),
                 });
             };
             let all: Vec<usize> = (0..m.tris.len()).collect();
@@ -231,7 +235,7 @@ impl CockpitRenderer {
     }
 
     pub fn triangles(&self) -> usize {
-        self.pieces.iter().map(|p| p.slot.len()).sum()
+        self.pieces.iter().map(|p| p.idx.len() / 3).sum()
     }
 
     fn placement(p: &Piece, g: &Gauges) -> Mat4 {
@@ -251,7 +255,9 @@ impl CockpitRenderer {
     pub fn cast(&self, list: &mut DrawList, shadow: &ShadowMap) {
         let rect = &shadow.cockpit;
         for p in self.pieces.iter().filter(|p| p.casts) {
-            list.cast(&p.pos, &p.idx, rect.light * p.transform, rect.viewport, CAST_OFFSET);
+            let (mut v, mut i) = p.kept.get();
+            list.cast_kept(&mut v, 0, &p.pos, &mut i, &p.idx, rect.light * p.transform, rect.viewport, CAST_OFFSET);
+            p.kept.set((v, i));
         }
     }
 
@@ -265,35 +271,32 @@ impl CockpitRenderer {
         // lets it through.
         let ambient = self.ambient * (light.ambient / light.base);
         let direct = (1.0 - self.ambient) * light.sun;
-        let tint = light.tint;
         list.projection(Mat4::perspective(camera.fov, camera.aspect, self.near, self.far));
         list.depth_range(0.0, DEPTH);
         list.fogged(false);
         list.marked(true);
-        for p in self.pieces.iter_mut() {
+        // (Where no ground is drawn this frame, the GPU still needs the light's tint.)
+        if list.world.is_empty() {
+            list.world = crate::weather::world(Some(light), &[]);
+        }
+        for p in self.pieces.iter() {
             let m = Self::placement(p, g);
-            let bytes = |c: [f32; 3]| [(c[0] * 255.0).min(255.0) as u8, (c[1] * 255.0).min(255.0) as u8, (c[2] * 255.0).min(255.0) as u8, 255];
-            for (f, &s) in p.slot.iter().enumerate() {
-                let k = ambient + direct * m.transform_dir(p.normal[f]).dot(sun_eye).max(0.0);
-                let mut lit = [0, 1, 2].map(|i| p.albedo[f][i] * k * tint[i]);
-                if let Motion::Lamp(j) = p.motion {
-                    // The lens catches sunlight. The filament shines even in a dark cabin.
-                    let brightness = g.lamps[j].clamp(0.0, 1.0);
-                    lit = [0, 1, 2].map(|i| lit[i] + (LAMP_ON[j][i] - lit[i]) * brightness);
-                }
-                p.col[s as usize] = bytes(lit);
-                if p.receives {
-                    p.shade[s as usize] = shadow::shade([0, 1, 2].map(|i| p.albedo[f][i] * ambient * tint[i]));
-                }
-            }
+            // The lens of a lamp catches sunlight; its filament shines even in a dark cabin.
+            let glow = match p.motion {
+                Motion::Lamp(j) => [LAMP_ON[j][0], LAMP_ON[j][1], LAMP_ON[j][2], g.lamps[j].clamp(0.0, 1.0)],
+                _ => [0.0; 4],
+            };
+            list.lit(Lit { glow, ..Lit::placed(&m, sun_eye, 1.0, ambient, direct, false, false) });
             list.to_eye(head * m);
+            let (mut v, mut i) = p.kept.get();
             match shadow.filter(|_| p.receives) {
                 Some(s) => {
                     list.receive(s.cockpit.receive(m));
-                    list.indexed_shaded(Kind::Receiver, &p.pos, &p.col, &p.shade, &p.idx);
+                    list.kept(Kind::LitReceiver, &mut v, 0, &p.pos, &p.col, Some(&p.nrm), &mut i, &p.idx);
                 }
-                None => list.indexed(Kind::Flat, &p.pos, &p.col, &p.idx),
+                None => list.kept(Kind::Lit, &mut v, 0, &p.pos, &p.col, Some(&p.nrm), &mut i, &p.idx),
             }
+            p.kept.set((v, i));
         }
     }
 }
@@ -372,31 +375,30 @@ mod tests {
         assert!(vsi(15000.0) < vsi(20000.0));
     }
 
+    /// The GPU blends a lamp's lit lens with its own colour by how much it shines (`lit.vert`): each
+    /// lamp's draw carries that colour and that level, and no lamp's vertices change.
     #[test]
-    fn a_half_lit_lens_blends_with_the_unlit_lens_in_a_dark_cabin() {
+    fn a_lamp_s_draw_carries_its_colour_and_how_much_it_shines() {
         let mut parts = chopper_world::gltf_models::parts();
         parts.retain(|name, _| name.starts_with("cockpit.lamp."));
         let mut panel = CockpitRenderer::new(&parts);
         let cam = Camera { eye: Vec3::default(), yaw: 0.0, pitch: 0.0, roll: 0.0, fov: 1.0, aspect: 1.6, near: 0.25, far: 3.0 };
         let light = crate::weather::Light { ambient: 0.16, sun: 0.0, ..crate::weather::Light::clear(&chopper_world::Look::default()) };
-        let mut render = |level| {
+        let mut list = DrawList::default();
+        for level in [0.0, 0.5, 1.0] {
             let g = Gauges { lamps: [level; 7], ..Gauges::default() };
-            panel.draw(&mut DrawList::default(), &cam, Mat4::IDENTITY, Vec3::default(), None, &g, &light);
-            let mut colours = [[0; 4]; 7];
-            for p in &panel.pieces {
-                if let Motion::Lamp(k) = p.motion {
-                    colours[k] = p.col[p.slot[0] as usize];
-                }
-            }
-            colours
-        };
-        let (off, half, on) = (render(0.0), render(0.5), render(1.0));
-        for k in 0..7 {
-            assert_ne!(off[k], half[k]);
-            for c in 0..3 {
-                assert!((on[k][c] as f32 - LAMP_ON[k][c] * 255.0).abs() <= 1.0);
-                assert!((2 * half[k][c] as i32 - off[k][c] as i32 - on[k][c] as i32).abs() <= 1);
+            list.clear();
+            panel.draw(&mut list, &cam, Mat4::IDENTITY, Vec3::default(), None, &g, &light);
+            let lamps: Vec<usize> = panel.pieces.iter().filter_map(|p| if let Motion::Lamp(k) = p.motion { Some(k) } else { None }).collect();
+            assert_eq!((lamps.len(), list.draws.len()), (7, 7));
+            for (d, k) in list.draws.iter().zip(lamps) {
+                assert_eq!(d.kind, Kind::Lit);
+                assert_eq!(d.lit.glow, [LAMP_ON[k][0], LAMP_ON[k][1], LAMP_ON[k][2], level]);
+                // (The dark cabin's light, with no sun.)
+                assert!(d.lit.light[0] > 0.0 && d.lit.light[1] == 0.0);
             }
         }
+        // Nothing was put on the GPU again after the first frame.
+        assert!(list.keep.spans.len() <= 4 * 7);
     }
 }

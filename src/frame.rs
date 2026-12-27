@@ -47,6 +47,8 @@ struct ZgDraw {
     /// Polygon offset: units, slope factor.
     bias: [f32; 2],
     block: Push,
+    /// What a lit draw is lit by: the block's last words, for the kinds that have them (`list::Lit`).
+    lit: [[f32; 4]; 4],
 }
 
 #[repr(C)]
@@ -89,6 +91,14 @@ struct ZgFrame {
     n_idx: u32,
     letters: u32,
     n_letters: u32,
+    /// The kept arrays (`Keep`'s positions, colours, colours in shadow and indices), which the GPU has
+    /// after the frame's own in its arrays, and the parts of them it has not yet.
+    kept: [u32; 4],
+    spans: *const chopper2_render::list::Span,
+    n_spans: u32,
+    /// The light the GPU lights the ground by (`weather::world`), as so many `vec4`.
+    world: *const [f32; 4],
+    n_world: u32,
 }
 
 unsafe extern "C" {
@@ -200,6 +210,11 @@ impl Screen {
                 Kind::Receiver => (1, (0.0, 0.0)),
                 Kind::Overlay => (2, OVERLAY_OFFSET),
                 Kind::Decal => (3, OVERLAY_OFFSET),
+                Kind::Ground => (11, (0.0, 0.0)),
+                Kind::GroundFlat => (12, (0.0, 0.0)),
+                Kind::GroundOwn => (13, OVERLAY_OFFSET),
+                Kind::Lit => (14, (0.0, 0.0)),
+                Kind::LitReceiver => (15, (0.0, 0.0)),
                 // The console's GPU draws no self.lines.
                 Kind::Wire => continue,
             };
@@ -216,7 +231,7 @@ impl Screen {
                 far_window: d.receive.far_window,
                 ..blank
             };
-            self.draws.push(ZgDraw { kind, indexed, first, count, base, depth: [d.depth.0, d.depth.1], bias: [bias.1 * UNITS, bias.0], block });
+            self.draws.push(ZgDraw { kind, indexed, first, count, base, depth: [d.depth.0, d.depth.1], bias: [bias.1 * UNITS, bias.0], block, lit: [d.lit.sun, d.lit.up, d.lit.light, d.lit.glow] });
         }
         // A line a pixel wide is a rectangle half a pixel to each side of it, across its shorter way,
         // and half a pixel longer at each end.
@@ -266,6 +281,11 @@ impl Screen {
             // the cockpit is: the HUD is this side of the windscreen (chopper2-gpu's scene).
             n_vert: list.pos.len() as u32,
             n_idx: list.idx.len() as u32,
+            kept: [crate::gpu_addr(list.keep.pos.as_ptr()), crate::gpu_addr(list.keep.col.as_ptr()), crate::gpu_addr(list.keep.shade.as_ptr()), crate::gpu_addr(list.keep.idx.as_ptr())],
+            spans: list.keep.spans.as_ptr(),
+            n_spans: list.keep.spans.len() as u32,
+            world: list.world.as_ptr(),
+            n_world: list.world.len() as u32,
             letters: crate::gpu_addr(list.letters.as_ptr()),
             n_letters: list.letters.len() as u32,
             line_block: Push { clip: Mat4::from_rows([[2.0 / w, 0.0, 0.0, -1.0], [0.0, -2.0 / h, 0.0, 1.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]).0, fog: [0.0, 0.0, 0.0, 1.0], ..blank },
@@ -274,6 +294,8 @@ impl Screen {
         let t1 = crate::stage(2, t0);
         let acquire_us = unsafe { zg_frame(&frame, tag, height, filter, option_env!("CHOPPER_PROFILE").is_some()) } as u64;
         let t2 = crate::time_us();
+        // (The GPU has them now: `zg_frame` copies what it is given.)
+        list.keep.spans.clear();
         // SAFETY: after `zg_frame`.
         let mark = unsafe { zg_present() };
         let t3 = crate::time_us();

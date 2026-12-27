@@ -1,8 +1,9 @@
 //! A frame as a list of draws: what the renderers here work out, and all the Vulkan backend
 //! (`chopper2-gpu`) is given. Every vertex of the frame is copied into the list (positions, colours,
 //! shadowed colours and indices each in one array), so the backend uploads four buffers and replays the
-//! draws; nothing is kept on the GPU from frame to frame. (The FPGA's GPU transformed every vertex on the
-//! CPU; a copy is far less.)
+//! draws. A mesh that is the same from frame to frame need not be copied again: `kept` and `cast_kept`
+//! put it once in the GPU's kept memory (`Keep`) and draw it there until it changes or is not drawn for
+//! a while. What is made anew each frame (smoke, rain, the sea's squares) is copied as before.
 //!
 //! Faces are flat: one colour a face, on its last vertex as chopperfpga's meshes have it. Vulkan takes a
 //! flat face's colour from its first vertex, so `indexed` turns each triangle round as it copies it
@@ -13,7 +14,7 @@
 #[cfg(not(feature = "std"))]
 #[allow(unused_imports)]
 use chopper_nostd::prelude::*;
-use chopper_world::math::Mat4;
+use chopper_world::math::{Mat4, Vec3};
 
 /// How a draw is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,12 +29,68 @@ pub enum Kind {
     /// A mark lying on the ground (a rut, a wake): flat colours over pixels already drawn, depth tested
     /// less-or-equal with the overlay's offset towards the eye, not written, either way round.
     Decal,
+    /// The terrain: as `Receiver`, but each vertex is as it was baked and the GPU lights it by the
+    /// frame's light (`DrawList::world`). Its second colour stream holds no colour: its class and its
+    /// numbers for the weather (`terrain::params`).
+    Ground,
+    /// As `Ground`, where no shadow falls (as `Flat`).
+    GroundFlat,
+    /// As `Ground`, drawn again over pixels already drawn and only inside the rect it receives (the
+    /// helicopter's own sharp shadow on the ground): depth tested as `Overlay`.
+    GroundOwn,
+    /// A mesh as it was made (scenery, a unit, a piece of the cockpit), lit by the GPU (`Lit`): its
+    /// colour stream holds each face's colour in full sun and its number for the snow, its second
+    /// each face's normal and its share of the sun (`Lit::colour`, `Lit::normal`). As `Flat` otherwise.
+    Lit,
+    /// As `Lit`, receiving the sun's shadow map as `Receiver` does.
+    LitReceiver,
     /// Lines, not faces (night vision's, `wire`): pairs of points, depth tested less-or-equal and not
     /// written.
     Wire,
     /// Premultiplied translucent faces. The third vertex stream holds UV and layer.
     #[cfg(any(not(feature = "std"), test))]
     Smoke,
+}
+
+/// What the GPU lights a `Kind::Lit` draw's faces by (`lit.vert`), in the draw's own space: nothing of a
+/// mesh is touched when its light or its place changes, only these.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Lit {
+    /// The way to the sun, and how much of the sun the ground lets the draw have.
+    pub sun: [f32; 4],
+    /// The world's up, and the height of the draw's origin over the sea (for the snow and the lying fog).
+    pub up: [f32; 4],
+    /// The ambient light, the sun's share, 1 if snow lies on it, 1 if lying fog covers it.
+    pub light: [f32; 4],
+    /// A lamp's own colour, and how much it shines (0: no lamp).
+    pub glow: [f32; 4],
+}
+
+impl Lit {
+    /// For a draw placed by `place` (its space to the one `sun` and up are in; no scale), `sunlit` of the
+    /// sun reaching it, under `ambient` light and `direct` from the sun.
+    pub fn placed(place: &Mat4, sun: Vec3, sunlit: f32, ambient: f32, direct: f32, snow: bool, mist: bool) -> Lit {
+        // (The inverse of a turn is its transpose: each axis of the draw's space, as placed.)
+        let axes = [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0)].map(|a| place.transform_dir(a));
+        Lit {
+            sun: [axes[0].dot(sun), axes[1].dot(sun), axes[2].dot(sun), sunlit],
+            up: [axes[0].y, axes[1].y, axes[2].y, place.transform_point(Vec3::default()).y],
+            light: [ambient, direct, snow as u32 as f32, mist as u32 as f32],
+            glow: [0.0; 4],
+        }
+    }
+
+    /// A face's colour in full sun and its number for the snow, as `Kind::Lit`'s colour stream has them.
+    pub fn colour(albedo: [f32; 3], key: f32) -> [u8; 4] {
+        let byte = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
+        [byte(albedo[0]), byte(albedo[1]), byte(albedo[2]), byte(key)]
+    }
+
+    /// A face's normal and how much of the sun it is let have, as `Kind::Lit`'s second stream has them.
+    pub fn normal(n: Vec3, sunlit: f32) -> [u8; 4] {
+        let byte = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
+        [byte(n.x * 0.5 + 0.5), byte(n.y * 0.5 + 0.5), byte(n.z * 0.5 + 0.5), byte(sunlit)]
+    }
 }
 
 /// Where a receiver looks in the atlas.
@@ -75,6 +132,8 @@ pub struct Draw {
     pub mark: bool,
     /// A receiver's place in the atlas.
     pub receive: Receive,
+    /// What a `Kind::Lit` draw is lit by.
+    pub lit: Lit,
 }
 
 /// A caster: triangles drawn into a rect of the atlas, depth only, both sides.
@@ -96,6 +155,262 @@ pub struct Fog {
     pub end: f32,
 }
 
+/// What a renderer holds for a mesh's vertices, or its indices, kept in the GPU's memory from frame to
+/// frame: nothing until it is first drawn, and nothing again once its place was given to another.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Kept {
+    slot: u32,
+    /// The slot's when this was put there: another since means its place is another's. 0: none.
+    generation: u32,
+    /// What the caller says its contents are: another means they are to be put again.
+    stamp: u64,
+}
+
+/// Part of one of `Keep`'s arrays that the GPU has not yet: `count` elements from `first`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Span {
+    /// 0 positions, 1 colours, 2 colours in shadow, 3 indices.
+    pub stream: u32,
+    pub first: u32,
+    pub count: u32,
+}
+
+struct Slot {
+    at: u32,
+    /// 0: not in use.
+    len: u32,
+    /// The frame it was last drawn in.
+    used: u32,
+    generation: u32,
+    /// Which of the colours it has (1) and of the colours in shadow (2).
+    streams: u8,
+}
+
+/// Room in one of the kept arrays, in slots: first fit, and the least recently drawn give way.
+struct Pool {
+    slots: Vec<Slot>,
+    vacant: Vec<u32>,
+    /// What is free, by place: (first, length), no two touching.
+    free: Vec<(u32, u32)>,
+}
+
+impl Pool {
+    fn new(room: u32) -> Self {
+        Pool { slots: Vec::new(), vacant: Vec::new(), free: alloc_vec((0, room)) }
+    }
+
+    fn live(&self, k: &Kept) -> Option<usize> {
+        let s = self.slots.get(k.slot as usize)?;
+        (k.generation != 0 && s.generation == k.generation && s.len != 0).then_some(k.slot as usize)
+    }
+
+    fn release(&mut self, i: usize) {
+        let s = &mut self.slots[i];
+        let (at, len) = (s.at, s.len);
+        s.len = 0;
+        s.generation += 1;
+        self.vacant.push(i as u32);
+        let k = self.free.partition_point(|f| f.0 < at);
+        self.free.insert(k, (at, len));
+        if k + 1 < self.free.len() && self.free[k].0 + self.free[k].1 == self.free[k + 1].0 {
+            self.free[k].1 += self.free[k + 1].1;
+            self.free.remove(k + 1);
+        }
+        if k > 0 && self.free[k - 1].0 + self.free[k - 1].1 == self.free[k].0 {
+            self.free[k - 1].1 += self.free[k].1;
+            self.free.remove(k);
+        }
+    }
+
+    /// A slot of `len`, those not drawn in `frame` or the one before giving way, the longest undrawn
+    /// first; None if that is not room enough (or would take too long to find).
+    fn take(&mut self, len: u32, frame: u32) -> Option<usize> {
+        for _ in 0..=Self::EVICTIONS {
+            if let Some(k) = self.free.iter().position(|f| f.1 >= len) {
+                let at = self.free[k].0;
+                if self.free[k].1 == len {
+                    self.free.remove(k);
+                } else {
+                    self.free[k] = (at + len, self.free[k].1 - len);
+                }
+                let slot = Slot { at, len, used: frame, generation: 1, streams: 0 };
+                return Some(match self.vacant.pop() {
+                    Some(i) => {
+                        let generation = self.slots[i as usize].generation;
+                        self.slots[i as usize] = Slot { generation, ..slot };
+                        i as usize
+                    }
+                    None => {
+                        self.slots.push(slot);
+                        self.slots.len() - 1
+                    }
+                });
+            }
+            let old = self.slots.iter().enumerate().filter(|(_, s)| s.len != 0 && s.used + 1 < frame).min_by_key(|(_, s)| s.used)?.0;
+            self.release(old);
+        }
+        None
+    }
+
+    /// The most slots that give way for one.
+    const EVICTIONS: usize = 32;
+}
+
+fn alloc_vec<T>(v: T) -> Vec<T> {
+    let mut out = Vec::new();
+    out.push(v);
+    out
+}
+
+/// Meshes kept in the GPU's memory from frame to frame: these arrays as the GPU's kept ones are (after
+/// its frame's, see `Keep::VERTEX_BASE`), and which parts of them it has not yet.
+pub struct Keep {
+    pub pos: Vec<[f32; 3]>,
+    pub col: Vec<[u8; 4]>,
+    pub shade: Vec<[u8; 4]>,
+    pub idx: Vec<u16>,
+    /// What was written since the backend last took them (it clears this when it has).
+    pub spans: Vec<Span>,
+    vertices: Pool,
+    indices: Pool,
+    frame: u32,
+    /// Off: everything is copied each frame, as if nothing could be kept.
+    pub on: bool,
+}
+
+impl Default for Keep {
+    fn default() -> Self {
+        Keep {
+            pos: Vec::new(),
+            col: Vec::new(),
+            shade: Vec::new(),
+            idx: Vec::new(),
+            spans: Vec::new(),
+            vertices: Pool::new(Self::VERTICES as u32),
+            indices: Pool::new(Self::INDICES as u32),
+            frame: 2,
+            on: true,
+        }
+    }
+}
+
+impl Keep {
+    /// Room for kept vertices and indices, after a frame's own in the GPU's arrays.
+    pub const VERTICES: usize = 600_000;
+    pub const INDICES: usize = 1_500_000;
+    /// Where the kept vertices and indices begin in the GPU's arrays.
+    pub const VERTEX_BASE: u32 = DrawList::VERTICES as u32;
+    pub const INDEX_BASE: u32 = DrawList::INDICES as u32;
+
+    /// Vertices and indices kept now.
+    pub fn held(&self) -> (usize, usize) {
+        let sum = |p: &Pool| p.slots.iter().map(|s| s.len as usize).sum();
+        (sum(&self.vertices), sum(&self.indices))
+    }
+
+    fn span(&mut self, stream: u32, first: u32, count: u32) {
+        match self.spans.last_mut() {
+            Some(s) if s.stream == stream && s.first + s.count == first => s.count += count,
+            _ => self.spans.push(Span { stream, first, count }),
+        }
+    }
+
+    /// `pos` (and `col` and `shade`, where given and not there yet) in a slot of `k`'s: where, a vertex
+    /// of the kept array. None if there is no room.
+    fn vertices(&mut self, k: &mut Kept, stamp: u64, pos: &[[f32; 3]], col: Option<&[[u8; 4]]>, shade: Option<&[[u8; 4]]>) -> Option<u32> {
+        fn put<T: Copy + Default>(to: &mut Vec<T>, at: usize, from: &[T]) {
+            if to.len() < at + from.len() {
+                to.resize(at + from.len(), T::default());
+            }
+            to[at..at + from.len()].copy_from_slice(from);
+        }
+        let n = pos.len() as u32;
+        if n == 0 || !self.on {
+            return None;
+        }
+        let i = match self.vertices.live(k) {
+            Some(i) if self.vertices.slots[i].len == n && k.stamp == stamp => i,
+            held => {
+                // Other contents: in its place if they are as many, or in another.
+                let i = match held {
+                    Some(i) if self.vertices.slots[i].len == n => i,
+                    _ => {
+                        if let Some(i) = held {
+                            self.vertices.release(i);
+                        }
+                        *k = Kept::default();
+                        self.vertices.take(n, self.frame)?
+                    }
+                };
+                let s = &mut self.vertices.slots[i];
+                s.streams = 0;
+                *k = Kept { slot: i as u32, generation: s.generation, stamp };
+                let at = s.at;
+                put(&mut self.pos, at as usize, pos);
+                self.span(0, at, n);
+                i
+            }
+        };
+        let s = &mut self.vertices.slots[i];
+        s.used = self.frame;
+        let (at, had) = (s.at, s.streams);
+        for (bit, stream, from) in [(1, 1, col), (2, 2, shade)] {
+            if let Some(from) = from.filter(|_| had & bit == 0) {
+                put(if stream == 1 { &mut self.col } else { &mut self.shade }, at as usize, &from[..n as usize]);
+                self.span(stream, at, n);
+                self.vertices.slots[i].streams |= bit;
+            }
+        }
+        Some(at)
+    }
+
+    /// `idx`'s whole faces in a slot of `k`'s, turned as the adapter wants them (`turn`): where, an
+    /// index of the kept array, and how many. None if there is no room.
+    fn indices(&mut self, k: &mut Kept, stamp: u64, idx: &[u16], turn: bool) -> Option<(u32, u32)> {
+        let count = (idx.len() / 3 * 3) as u32;
+        // (A slot is an even number of indices: its bytes are whole words, as a write to the GPU is.)
+        let len = (count + 1) & !1;
+        if count == 0 || !self.on {
+            return None;
+        }
+        let i = match self.indices.live(k) {
+            Some(i) if self.indices.slots[i].len == len && k.stamp == stamp => i,
+            held => {
+                let i = match held {
+                    Some(i) if self.indices.slots[i].len == len => i,
+                    _ => {
+                        if let Some(i) = held {
+                            self.indices.release(i);
+                        }
+                        *k = Kept::default();
+                        self.indices.take(len, self.frame)?
+                    }
+                };
+                let s = &self.indices.slots[i];
+                *k = Kept { slot: i as u32, generation: s.generation, stamp };
+                let at = s.at as usize;
+                if self.idx.len() < at + len as usize {
+                    self.idx.resize(at + len as usize, 0);
+                }
+                let to = &mut self.idx[at..at + count as usize];
+                if turn {
+                    for (to, t) in to.chunks_exact_mut(3).zip(idx.chunks_exact(3)) {
+                        to.copy_from_slice(&[t[2], t[0], t[1]]);
+                    }
+                } else {
+                    to.copy_from_slice(&idx[..count as usize]);
+                }
+                self.span(3, at as u32, len);
+                i
+            }
+        };
+        let s = &mut self.indices.slots[i];
+        s.used = self.frame;
+        Some((s.at, count))
+    }
+}
+
 /// A frame's draws and their vertices.
 pub struct DrawList {
     pub pos: Vec<[f32; 3]>,
@@ -107,6 +422,8 @@ pub struct DrawList {
     pub casts: Vec<Cast>,
     /// Cockpit and HUD glyphs, in clip space.
     pub letters: Vec<crate::letters::Vertex>,
+    /// The light the GPU lights `Kind::Ground` by (`weather::world`); empty where no ground is drawn.
+    pub world: Vec<[f32; 4]>,
     /// Flight symbols in pixels, with Y up from the bottom.
     pub line_pos: Vec<[f32; 2]>,
     pub line_col: Vec<[u8; 4]>,
@@ -120,6 +437,8 @@ pub struct DrawList {
     pub limited: bool,
     /// Preserve the mesh order on adapters that take flat attributes from the last corner.
     pub last_provoking_vertex: bool,
+    /// The meshes kept from frame to frame.
+    pub keep: Keep,
     /// What new draws take.
     state: State,
 }
@@ -132,11 +451,12 @@ struct State {
     fog: bool,
     mark: bool,
     receive: Receive,
+    lit: Lit,
 }
 
 impl Default for State {
     fn default() -> Self {
-        State { to_eye: Mat4::IDENTITY, projection: Mat4::IDENTITY, depth: (0.0, 1.0), fog: true, mark: false, receive: Receive::default() }
+        State { lit: Lit::default(), to_eye: Mat4::IDENTITY, projection: Mat4::IDENTITY, depth: (0.0, 1.0), fog: true, mark: false, receive: Receive::default() }
     }
 }
 
@@ -144,6 +464,7 @@ impl Default for DrawList {
     fn default() -> Self {
         DrawList {
             last_provoking_vertex: false,
+            world: Vec::new(),
             limited: false,
             pos: Vec::new(),
             col: Vec::new(),
@@ -158,6 +479,7 @@ impl Default for DrawList {
             fog: None,
             flash: 0.0,
             glass: Vec::new(),
+            keep: Keep::default(),
             state: State::default(),
         }
     }
@@ -187,12 +509,14 @@ impl DrawList {
         self.draws.clear();
         self.casts.clear();
         self.letters.clear();
+        self.world.clear();
         self.line_pos.clear();
         self.line_col.clear();
         self.fog = None;
         self.flash = 0.0;
         self.glass.clear();
         self.state = State::default();
+        self.keep.frame += 1;
     }
 
     pub(crate) fn current_projection(&self) -> Mat4 {self.state.projection}
@@ -227,9 +551,14 @@ impl DrawList {
         self.state.receive = r;
     }
 
+    /// What the `Kind::Lit` draws from here on are lit by.
+    pub fn lit(&mut self, l: Lit) {
+        self.state.lit = l;
+    }
+
     fn push(&mut self, kind: Kind, range: Range) {
         let s = self.state;
-        self.draws.push(Draw { kind, range, to_eye: s.to_eye, projection: s.projection, depth: s.depth, fog: s.fog, mark: s.mark, receive: s.receive });
+        self.draws.push(Draw { kind, range, to_eye: s.to_eye, projection: s.projection, depth: s.depth, fog: s.fog, mark: s.mark, receive: s.receive, lit: s.lit });
     }
 
     /// Keep the winding and put the colour on the adapter's provoking vertex.
@@ -300,6 +629,54 @@ impl DrawList {
         }
     }
 
+    /// A mesh's range in the kept arrays, if there is room for it there.
+    fn keep_indexed(&mut self, v: &mut Kept, stamp: u64, pos: &[[f32; 3]], col: Option<&[[u8; 4]]>, shade: Option<&[[u8; 4]]>, i: &mut Kept, idx: &[u16]) -> Option<Range> {
+        debug_assert!(idx.iter().all(|&k| (k as usize) < pos.len()));
+        let base = self.keep.vertices(v, stamp, pos, col, shade)?;
+        let (first, count) = self.keep.indices(i, 0, idx, !self.last_provoking_vertex)?;
+        Some(Range::Indexed { first: Keep::INDEX_BASE + first, count, base: Keep::VERTEX_BASE + base })
+    }
+
+    /// As `indexed` (or `indexed_shaded`, with `shade`), the mesh kept on the GPU from frame to frame:
+    /// `v` its vertices' place there and `i` its indices', which the caller keeps with the mesh. All of
+    /// `pos` is the mesh's (and as much of `col` and `shade`); `stamp` is another when any of them has
+    /// changed, and `idx` never changes under one `i`. Copied as `indexed` does where nothing more can
+    /// be kept.
+    #[allow(clippy::too_many_arguments)]
+    pub fn kept(&mut self, kind: Kind, v: &mut Kept, stamp: u64, pos: &[[f32; 3]], col: &[[u8; 4]], shade: Option<&[[u8; 4]]>, i: &mut Kept, idx: &[u16]) {
+        let range = match self.keep_indexed(v, stamp, pos, Some(col), shade, i, idx) {
+            Some(range) => Some(range),
+            None => self.copy_indexed(pos, Some(col), shade, idx),
+        };
+        if let Some(range) = range {
+            self.push(kind, range);
+        }
+    }
+
+    /// As `plain` (or `plain_shaded`, with `shade`), the triangles kept on the GPU from frame to frame as
+    /// `kept` keeps a mesh's vertices.
+    pub fn kept_plain(&mut self, kind: Kind, v: &mut Kept, stamp: u64, pos: &[[f32; 3]], col: &[[u8; 4]], shade: Option<&[[u8; 4]]>) {
+        match self.keep.vertices(v, stamp, pos, Some(col), shade) {
+            Some(at) => self.push(kind, Range::Plain { first: Keep::VERTEX_BASE + at, count: pos.len() as u32 }),
+            None => match shade {
+                Some(shade) => self.plain_shaded(kind, pos, col, shade),
+                None => self.plain(kind, pos, col),
+            },
+        }
+    }
+
+    /// As `cast`, the mesh kept as `kept` keeps it (the same `v`, `stamp` and `i` where it is drawn too).
+    #[allow(clippy::too_many_arguments)]
+    pub fn cast_kept(&mut self, v: &mut Kept, stamp: u64, pos: &[[f32; 3]], i: &mut Kept, idx: &[u16], to_light: Mat4, viewport: [i32; 4], offset: (f32, f32)) {
+        let range = match self.keep_indexed(v, stamp, pos, None, None, i, idx) {
+            Some(range) => Some(range),
+            None => self.copy_indexed(pos, None, None, idx),
+        };
+        if let Some(range) = range {
+            self.casts.push(Cast { range, to_light, viewport, offset });
+        }
+    }
+
     /// A caster: `pos` by `idx` into the atlas's rect `viewport`, by `to_light`.
     pub fn cast(&mut self, pos: &[[f32; 3]], idx: &[u16], to_light: Mat4, viewport: [i32; 4], offset: (f32, f32)) {
         if let Some(range) = self.copy_indexed(pos, None, None, idx) {
@@ -354,6 +731,84 @@ mod tests {
                 assert_eq!((l.col[v], l.shade[v]), ([(3 + i) as u8; 4], [(7 + i) as u8; 4]));
             }
         }
+    }
+
+    /// A kept mesh is put once, drawn where it was put, and put again only when its stamp is another;
+    /// what it draws is what a copy draws.
+    #[test]
+    fn a_kept_mesh_is_put_once_and_draws_as_a_copy() {
+        let pos = [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]];
+        let col = [[1; 4], [2; 4], [3; 4], [4; 4]];
+        let shade = [[5; 4], [6; 4], [7; 4], [8; 4]];
+        let idx = [0, 1, 2, 2, 1, 3];
+        let mut copy = DrawList::default();
+        copy.indexed_shaded(Kind::Receiver, &pos, &col, &shade, &idx);
+        let mut l = DrawList::default();
+        let (mut v, mut i) = (Kept::default(), Kept::default());
+        for frame in 0..3 {
+            l.clear();
+            // Cast first, as a scene is: the colours come when it is drawn.
+            l.cast_kept(&mut v, 7, &pos, &mut i, &idx, Mat4::IDENTITY, [0, 0, 4, 4], (1.0, 1.0));
+            l.kept(Kind::Receiver, &mut v, 7, &pos, &col, Some(&shade), &mut i, &idx);
+            assert!(l.pos.is_empty() && l.idx.is_empty(), "nothing is copied");
+            let Range::Indexed { first, count, base } = l.draws[0].range else { panic!() };
+            assert_eq!((first, count, base), (Keep::INDEX_BASE, 6, Keep::VERTEX_BASE));
+            assert!(matches!(l.casts[0].range, Range::Indexed { first: f, count: 6, base: b } if f == first && b == base));
+            assert_eq!((&l.keep.pos[..], &l.keep.col[..], &l.keep.shade[..], &l.keep.idx[..]), (&copy.pos[..], &copy.col[..], &copy.shade[..], &copy.idx[..]));
+            assert_eq!(l.keep.spans.len(), if frame == 0 { 4 } else { 0 }, "frame {frame}");
+            l.keep.spans.clear();
+        }
+        // Other colours under another stamp: the same place, all of it put again.
+        l.clear();
+        l.kept(Kind::Flat, &mut v, 8, &pos, &shade, None, &mut i, &idx);
+        assert_eq!(l.keep.col, shade);
+        assert_eq!(l.keep.spans, [Span { stream: 0, first: 0, count: 4 }, Span { stream: 1, first: 0, count: 4 }]);
+        assert_eq!(l.keep.held(), (4, 6));
+    }
+
+    #[test]
+    fn kept_triangles_draw_as_plain_ones() {
+        let pos = [[1.0; 3]; 6];
+        let col = [[4; 4]; 6];
+        let mut l = DrawList::default();
+        let mut v = Kept::default();
+        l.kept_plain(Kind::Flat, &mut v, 1, &pos, &col, None);
+        assert!(l.pos.is_empty());
+        assert!(matches!(l.draws[0].range, Range::Plain { first: Keep::VERTEX_BASE, count: 6 }));
+        assert_eq!((&l.keep.pos[..], &l.keep.col[..]), (&pos[..], &col[..]));
+    }
+
+    /// With no room left, what was not drawn lately gives way; with none of that either, the mesh is
+    /// copied, and draws the same.
+    #[test]
+    fn kept_meshes_give_way_or_are_copied() {
+        let pos = vec![[0.0; 3]; Keep::VERTICES / 2 + 1];
+        let col = vec![[9; 4]; pos.len()];
+        let idx = [0, 1, 2];
+        let mut l = DrawList::default();
+        let mut k = [(Kept::default(), Kept::default()); 3];
+        l.clear();
+        l.kept(Kind::Flat, &mut k[0].0, 0, &pos, &col, None, &mut k[0].1, &idx);
+        // No room for a second, and the first was drawn this frame: copied.
+        l.kept(Kind::Flat, &mut k[1].0, 0, &pos[..3], &col, None, &mut k[1].1, &idx);
+        l.kept(Kind::Flat, &mut k[2].0, 0, &pos, &col, None, &mut k[2].1, &idx);
+        assert_eq!((l.pos.len(), l.idx.len(), l.draws.len()), (3, 3, 3));
+        assert!(matches!(l.draws[2].range, Range::Indexed { first: 0, count: 3, base: 0 }));
+        assert_eq!(k[2].0, Kept::default());
+        // Two frames on the first has not been drawn: it gives way, and knows it when drawn again.
+        l.clear();
+        l.clear();
+        l.kept(Kind::Flat, &mut k[2].0, 0, &pos, &col, None, &mut k[2].1, &idx);
+        assert!(l.pos.is_empty());
+        assert_eq!(l.keep.vertices.live(&k[0].0), None);
+        assert!(l.keep.vertices.live(&k[2].0).is_some());
+        l.kept(Kind::Flat, &mut k[0].0, 0, &pos, &col, None, &mut k[0].1, &idx);
+        assert_eq!(l.pos.len(), 3, "copied: the other was drawn this frame");
+        // Off, everything is copied.
+        l.clear();
+        l.keep.on = false;
+        l.kept(Kind::Flat, &mut k[2].0, 0, &pos[..3], &col, None, &mut k[2].1, &idx);
+        assert_eq!(l.pos.len(), 3);
     }
 
     /// The three vertex arrays keep in step whatever is drawn or cast.

@@ -14,6 +14,13 @@ layout(set = 0, binding = 0, std140) uniform Push {
     vec4 far_v;      //   the first (the world's far cascade)
     vec4 far_d;
     vec4 far_window; //   its window; zeros for none
+#ifdef LIT
+    // What the GPU lights a draw's faces by (lit.vert; list::Lit), in the draw's own space.
+    vec4 lit_sun;    // the way to the sun; a: how much of the sun the ground lets the draw have
+    vec4 lit_up;     // the world's up; a: the draw's origin's height over the sea
+    vec4 lit_light;  // ambient, the sun's share, 1 if snow lies on it, 1 if lying fog covers it
+    vec4 lit_glow;   // a lamp's own colour; a: how much it shines
+#endif
 } pc;
 
 // How clear of fog a position is, 0 (all fog) to 1: linear in its depth in the eye's space, as OpenGL ES

@@ -42,6 +42,7 @@ pub fn init(last_provoking_vertex: bool) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn draw(queue_busy: bool) -> u32 {
+    let entered = crate::time_us();
     SCREEN.with(|s| {
         let mut state = s.borrow_mut();
         let d = state.as_mut().unwrap();
@@ -73,12 +74,21 @@ pub extern "C" fn draw(queue_busy: bool) -> u32 {
             crate::sleep_ms(ms.parse().unwrap());
         }
         let profile = option_env!("CHOPPER_PROFILE").is_some();
-        let start = if profile { crate::time_us() } else { 0 };
+        let start = if profile { crate::stage(0, entered) } else { 0 };
         d.gpu.draw(&d.world, view, d.snapshot.as_ref());
         if profile {
             d.draw_us += crate::time_us() - start;
             if d.gpu.screen.frames.is_multiple_of(300) {
                 crate::println!("renderer 1: {} us/picture", d.draw_us / 300);
+                let us = crate::STAGE_US.each_ref().map(|s| s.swap(0, core::sync::atomic::Ordering::Relaxed) / 300);
+                crate::println!("stages: receive {} list {} draws {} encode {} wait {} rest {} us/picture", us[0], us[1], us[2], us[3], us[4], us[5]);
+                let parts = chopper2_render::probe::take();
+                let mut line = String::new();
+                for (name, us) in chopper2_render::probe::PARTS.iter().zip(parts) {
+                    use core::fmt::Write as _;
+                    let _ = write!(line, " {name} {}", us / 300);
+                }
+                crate::println!("list:{line} us/picture");
                 d.draw_us = 0;
             }
         }

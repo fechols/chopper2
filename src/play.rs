@@ -98,8 +98,14 @@ impl Gpu {
         let paused = view.overlay.menu.is_some();
         let quality = self.budget.begin(rate, paused);
         let start = crate::time_us();
+        if option_env!("CHOPPER_PROFILE").is_some() {
+            chopper2_render::probe::start(crate::time_us);
+        }
         self.renderer.draw_flight(world, &mut self.list, view, life, quality);
+        let listed = crate::stage(1, start);
         self.screen.show_play(&mut self.list, start, &mut self.budget, paused);
+        // (What `show` counted of it is taken off below.)
+        crate::stage(5, listed);
     }
 }
 struct Video {

@@ -21,6 +21,7 @@ pub(crate) mod compat {
     };
 }
 pub mod camera;
+pub mod probe;
 pub mod clouds;
 pub mod cockpit;
 pub mod dither;

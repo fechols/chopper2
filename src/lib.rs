@@ -63,6 +63,18 @@ pub fn loaded(step: &str) {
     }
 }
 
+/// Where the drawing CPU's time goes, in microseconds, for a profile build:
+/// receiving the view, making the list, turning it into the frame's draws,
+/// encoding it for the GPU, waiting for a picture and to present, and the rest.
+pub static STAGE_US: [core::sync::atomic::AtomicU64; 6] = [const { core::sync::atomic::AtomicU64::new(0) }; 6];
+pub fn stage(i: usize, from: u64) -> u64 {
+    let now = time_us();
+    if option_env!("CHOPPER_PROFILE").is_some() {
+        STAGE_US[i].fetch_add(now - from, core::sync::atomic::Ordering::Relaxed);
+    }
+    now
+}
+
 pub struct Console;
 impl Write for Console {
     fn write_str(&mut self, s: &str) -> std::fmt::Result {

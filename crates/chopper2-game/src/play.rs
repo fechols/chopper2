@@ -754,7 +754,9 @@ impl Renderer {
             }
             self.scene.cockpit.display.update(s.tick, &s.supply);
         }
+        chopper2_render::probe::lap(0);
         self.draw_adaptive(list, p, quality);
+        chopper2_render::probe::lap(13);
     }
 }
 

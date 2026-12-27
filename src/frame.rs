@@ -163,6 +163,7 @@ impl Screen {
     /// Draws `list` and shows it; the list goes on in other arrays (the GPU reads these where they
     /// are). Returns the submission timestamp and time spent acquiring and presenting.
     fn show(&mut self, list: &mut DrawList, tag: u64, height: u32, filter: Scaler) -> (u64, u64) {
+        let t0 = crate::time_us();
         if self.spare.is_none() {
             // SAFETY: once, on the CPU that draws.
             use chopper2_render::text::lettering::{MASK, WIDTH, HEIGHT};
@@ -270,11 +271,19 @@ impl Screen {
             line_block: Push { clip: Mat4::from_rows([[2.0 / w, 0.0, 0.0, -1.0], [0.0, -2.0 / h, 0.0, 1.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]).0, fog: [0.0, 0.0, 0.0, 1.0], ..blank },
         };
         // SAFETY: the frame's arrays are where it says and stay as they are until its mark has passed.
+        let t1 = crate::stage(2, t0);
         let acquire_us = unsafe { zg_frame(&frame, tag, height, filter, option_env!("CHOPPER_PROFILE").is_some()) } as u64;
         let t2 = crate::time_us();
         // SAFETY: after `zg_frame`.
         let mark = unsafe { zg_present() };
         let t3 = crate::time_us();
+        if option_env!("CHOPPER_PROFILE").is_some() {
+            use core::sync::atomic::Ordering::Relaxed;
+            crate::STAGE_US[3].fetch_add((t2 - t1).saturating_sub(acquire_us), Relaxed);
+            crate::STAGE_US[4].fetch_add(acquire_us + (t3 - t2), Relaxed);
+            // The rest is what `show_play` took that is none of these.
+            crate::STAGE_US[5].fetch_sub(t3 - t0, Relaxed);
+        }
         self.frames += 1;
         // The list goes on in the other set, once the GPU has read what the frame before left there.
         let other = self.spare.as_mut().unwrap();

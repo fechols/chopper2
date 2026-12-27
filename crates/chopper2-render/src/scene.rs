@@ -221,7 +221,9 @@ impl SceneRenderer {
             self.glass.clear();
         }
         self.glass_time = c.time;
+        crate::probe::lap(1);
         self.nature.prepare(&self.living, world, camera, &light, sky.night,c.time);
+        crate::probe::lap(2);
         // Only replace squads which fit in the local geometry budget.
         // Keep all original units for the night-vision overlay.
         let visible;
@@ -235,6 +237,7 @@ impl SceneRenderer {
             visible.as_slice()
         };
         self.objects.vegetation(camera.eye,&self.living.environment,c.time);
+        crate::probe::lap(3);
         // Under thick cloud the sun casts nothing worth an atlas pass.
         let shadows = self.shadows && light.sun > 0.15;
         self.shadow.own_active = false;
@@ -278,6 +281,7 @@ impl SceneRenderer {
                 }
             }
         }
+        crate::probe::lap(4);
         if let Some(g) = gauges {
             // (The panel has its own lamps: it does not go dark with the night.)
             let lamps = crate::weather::Light { ambient: light.ambient.max(0.26), ..light };
@@ -290,7 +294,9 @@ impl SceneRenderer {
         list.projection(camera.projection());
         list.to_eye(camera.view());
         clouds::stars(list, camera, sky.night * (1.0 - air.cloud) * (1.0 - sky.fog * 0.8 * (1.0 - clouds::above(camera.eye.y))));
+        crate::probe::lap(5);
         self.terrain.draw(list, &world.terrain, &world.heightfield, camera, shadows.then_some(&self.shadow));
+        crate::probe::lap(6);
         if self.shadow.own_active {
             self.own_shadow.draw(list, self.terrain.patches(&world.terrain), camera, &self.shadow);
         } else {
@@ -298,15 +304,19 @@ impl SceneRenderer {
         }
         let frustum = camera.frustum();
         self.objects.draw(list, camera, &frustum, &world.heightfield, units);
+        crate::probe::lap(7);
         self.nature.draw(list);
+        crate::probe::lap(8);
         // What the units leave behind them and throw up, and the rotor's wash under the helicopter.
         self.trails.update(c.movers, &world.heightfield, weather, &sky, c.time);
         self.trails.draw(list, camera, &frustum, &light, look.sun.y);
+        crate::probe::lap(9);
         if !self.living.environment.managed && let Some(wash) = c.own.and_then(|o| wash(o, world, weather, c.time)) {
             self.trails.puffs.push(wash);
         }
         self.effects.draw(list, camera, &frustum, c.effects, &self.trails.puffs, c.time);
         self.effects.island(list,camera,&frustum,&self.living.environment,&world.heightfield,c.time);
+        crate::probe::lap(10);
         // Night vision: the sensor's lines over the dark world (red under a helicopter too low).
         let dt = c.time - self.wire_time;
         self.wire_time = c.time;
@@ -328,9 +338,11 @@ impl SceneRenderer {
         let pale = [0.80 * moon, 0.82 * moon, 0.86 * moon];
         let under_side = [0, 1, 2].map(|k| pale[k] + (dark[k] - pale[k]) * sky.cloud);
         self.clouds.draw(list, camera, &frustum, &sky, under_side, [0.96 * moon, 0.96 * moon, 0.97 * moon], fog_end);
+        crate::probe::lap(11);
         self.precip.draw(list, camera, &air, c.bolts, c.time);
         #[cfg(not(feature = "std"))]
         self.effects.draw_smoke(list, camera, self.living.environment.detail.full());
+        crate::probe::lap(12);
     }
 }
 

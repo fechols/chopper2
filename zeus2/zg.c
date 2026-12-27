@@ -109,15 +109,15 @@ static uint8_t *stage;                  /* a frame's blocks */
 static uint32_t staged;
 static WGPUTextureView frame_view, frame_depth_view, atlas_view;
 /* The rendering CPU selects the postprocess per picture (frame.rs). */
-enum { DIRECT, BICUBIC };
+enum { DIRECT, UPSCALE };
 #ifndef CHOPPER_SCALER
 #define CHOPPER_SCALER DIRECT
 #endif
 static uint32_t scaler, output_lines;
 static WGPUTexture filtered;
 static WGPUBindGroup filtered_group;
-static WGPUShaderModule bicubic_vs, bicubic_fs;
-static WGPURenderPipeline bicubic_pipe;
+static WGPUShaderModule upscale_vs, upscale_fs;
+static WGPURenderPipeline upscale_pipe;
 static WGPUBindGroupLayout colour_layout;
 static WGPUBindGroup smoke_group, block_group, atlas_group, frame_linear_group, frame_nearest_group;
 static WGPUPipelineLayout cast_layout, scene_layout, post_layout;
@@ -315,13 +315,13 @@ static void scene_size(uint32_t height, uint32_t filter)
     scaler = filter;
     if (scaler != DIRECT) {
         filtered = target_texture(scene_width, height, screen_format);
-        if (scaler == BICUBIC) {
+        if (scaler == UPSCALE) {
             WGPUTextureView view = wgpuTextureCreateView(filtered, NULL);
             filtered_group = texture_group(colour_layout, view, true);
             wgpuTextureViewRelease(view);
         }
     }
-    printf("After FXAA: %s, picture %ux%u\n", scaler == BICUBIC ? "bicubic" : "direct", config.width, lines);
+    printf("After FXAA: %s, picture %ux%u\n", scaler == UPSCALE ? "smoothstep" : "direct", config.width, lines);
     frame_view = target_make(scene_width, height, scene_format);
     frame_depth_view = target_make(scene_width, height, DEPTH);
     frame_linear_group = texture_group(colour_layout, frame_view, true);
@@ -381,7 +381,7 @@ static WGPUBindGroup font_make(WGPUBindGroupLayout layout, const uint8_t *mask, 
 /* ---- Pipelines ---- */
 
 /* Scene draw IDs are shared with src/frame.rs. */
-enum { K_FLAT, K_RECEIVER, K_OVERLAY, K_DECAL, K_CAST, K_LINE, K_TEXT, K_DROP, K_FXAA, K_SMOKE = 9, K_BICUBIC };
+enum { K_FLAT, K_RECEIVER, K_OVERLAY, K_DECAL, K_CAST, K_LINE, K_TEXT, K_DROP, K_FXAA, K_SMOKE = 9, K_UPSCALE };
 
 static WGPUVertexAttribute attribute(WGPUVertexFormat format, uint32_t offset, uint32_t location)
 {
@@ -412,7 +412,7 @@ static WGPURenderPipeline pipeline_make(int kind, int32_t units, float slope)
     case K_SMOKE: vs = smoke_vs, fs = smoke_fs, nb = 3, depth = true, scene = false; break;
     case K_DROP: vs = drop_vs, fs = drop_fs, scene = false; break;
     case K_FXAA: vs = full_vs, fs = fxaa_fs, scene = false; break;
-    case K_BICUBIC: vs = bicubic_vs, fs = bicubic_fs, scene = false; break;
+    case K_UPSCALE: vs = upscale_vs, fs = upscale_fs, scene = false; break;
     default: need(false, "known pipeline"); break;
     }
     if (kind == K_TEXT) {
@@ -596,14 +596,14 @@ void zg_init(uint32_t atlas_size, const uint8_t *mask, uint32_t width, uint32_t 
     fxaa_fs = module_of("fxaa.frag.spv");
 
     full_vs = module_of("full.vert.spv");
-    bicubic_vs = module_of("bicubic.vert.spv"), bicubic_fs = module_of("bicubic.frag.spv");
+    upscale_vs = module_of("upscale.vert.spv"), upscale_fs = module_of("upscale.frag.spv");
     smoke_vs = module_of("smoke.vert.spv"), smoke_fs = module_of("smoke.frag.spv");
     text_vs = module_of("letters.vert.spv"), text_fs = module_of("letters.frag.spv");
     text_pipe = pipeline_make(K_TEXT, 0, 0.0f);
     line_pipe = pipeline_make(K_LINE, 0, 0.0f);
     drop_pipe = pipeline_make(K_DROP, 0, 0.0f);
     fxaa_pipe = pipeline_make(K_FXAA, 0, 0.0f);
-    bicubic_pipe = pipeline_make(K_BICUBIC, 0, 0.0f);
+    upscale_pipe = pipeline_make(K_UPSCALE, 0, 0.0f);
     /* Record even the effects absent on the first clear day. The two
      * shadow biases are the island's and cockpit's, in frame.rs units. */
     const float plain[2] = {0}, overlay[2] = {-512, -1};
@@ -658,7 +658,7 @@ uint32_t zg_frame(const zg_frame_t *f, uint64_t tag, uint32_t height, uint32_t f
 {
     (void)tag, (void)profile, (void)filter;
     Reading *reading = available_reading(tag);
-    scene_size(height, filter == DIRECT ? DIRECT : BICUBIC);
+    scene_size(height, filter == DIRECT ? DIRECT : UPSCALE);
     need(f->n_letters <= TEXT_VERTICES && f->n_vert <= VERTICES && f->n_idx <= INDICES && f->n_line <= LINE_VERTICES && f->n_glass <= GLASS_VERTICES, "room for the frame's arrays");
     put(pos_buf, f->pos, (uint64_t)f->n_vert * 12);
     put(col_buf, f->col, (uint64_t)f->n_vert * 4);
@@ -787,7 +787,7 @@ uint32_t zg_frame(const zg_frame_t *f, uint64_t tag, uint32_t height, uint32_t f
             color.view = to = wgpuTextureCreateView(picture.texture, NULL);
             if (reading) desc.timestampWrites = &end_stamp;
             pass = wgpuCommandEncoderBeginRenderPass(encoder, &desc);
-            wgpuRenderPassEncoderSetPipeline(pass, bicubic_pipe);
+            wgpuRenderPassEncoderSetPipeline(pass, upscale_pipe);
             wgpuRenderPassEncoderSetBindGroup(pass, 0, block_group, 1, &at);
             wgpuRenderPassEncoderSetBindGroup(pass, 1, filtered_group, 0, NULL);
             wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);

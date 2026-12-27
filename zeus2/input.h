@@ -1,5 +1,6 @@
 /* One cursor on the flight rank. The presenter must never wait for a
  * future sample: with a single rank the frame callback drains the feed. */
+static void pump(void);
 static InputTick sample;
 static uint64_t gaps;
 static bool queued, suspended;
@@ -49,6 +50,9 @@ uint32_t zp_poll(int16_t *pads, uint32_t *keys)
 {
     const uint64_t before = sample.sequence;
     const double previous = sample.timestamp;
+    /* With several ranks this one never returns to the frame loop. Its
+     * rumble and pointer lock requests are settled and freed here. */
+    pump();
     if (queued) {
         queued = false;
     } else {

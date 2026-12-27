@@ -106,8 +106,6 @@ pub struct State {
     pub war_hits: Vec<(u16, u8)>,
     /// Where else the helicopter is rearmed and repaired when landed (the allies' HQ and airfields).
     pub bases: Vec<(f32, f32)>,
-    /// Sounds the radio asked for (`radio::cue` bits; `sfx` plays and clears them).
-    pub cues: u8,
     /// The share of its range the missile's seeker keeps (`port::Game`, from the war's weather: less
     /// through rain and snow, none down through cloud).
     pub seeker_range: f32,
@@ -135,7 +133,6 @@ impl State {
             war_hp: Vec::new(),
             war_hits: Vec::new(),
             bases: Vec::new(),
-            cues: 0,
             seeker_range: 1.0,
         }
     }

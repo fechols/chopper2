@@ -453,7 +453,6 @@ impl Game {
         // the pilot chooses to fight is where they push).
         w.back(crate::warsim::entity::ALLIED, self.missions.backing());
         self.radio.tick(a.t);
-        m.state.cues |= core::mem::take(&mut self.radio.cues);
         // Its units near, for the HUD, the gun, the missiles and the engines; its recent wrecks near smoke.
         let st = &mut m.state;
         for (k, d) in w.near(u, v, WAR_NEAR) {

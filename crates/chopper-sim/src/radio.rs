@@ -1,9 +1,9 @@
 //! The radio: what the HUD tells the player of the new war (docs/war.md, W3).
 //!
 //! `port::Game` feeds it the war's events: sites changing hands become messages on a one-line ticker (one
-//! at a time, `SHOW` ticks each, a few queued, the oldest dropped), each with a sound (`sfx::patch::RADIO`,
-//! `NEWS_GOOD`, `NEWS_BAD`); the player's kills score; shots at the helicopter light the threat lamp. Its
-//! `Brief` is what the HUD shows. Missions (W6) will speak through it too.
+//! at a time, `SHOW` ticks each, a few queued, the oldest dropped). The player's kills score and shots
+//! at the helicopter light the threat lamp. The HUD reads `Brief` and the mixer voices each new
+//! message from [`Radio::shown`].
 #[cfg(not(feature = "std"))]
 #[allow(unused_imports)]
 use chopper_nostd::prelude::*;
@@ -55,13 +55,6 @@ pub const HOLD: u32 = 30 * 60;
 /// The threat lamp stays lit this long after a shot at the helicopter (ticks).
 const THREAT: u32 = 2 * 60;
 
-/// Sounds asked for (`state::State::cues`, played by `sfx`).
-pub mod cue {
-    pub const RADIO: u8 = 1;
-    pub const GOOD: u8 = 2;
-    pub const BAD: u8 = 4;
-}
-
 /// What the HUD shows.
 #[derive(Clone, Debug, Default)]
 pub struct Brief {
@@ -90,8 +83,6 @@ pub struct Radio {
     last: Option<Message>,
     pub score: u32,
     threat_until: u32,
-    /// Sounds to play (`cue` bits), taken by the game into `state::State::cues`.
-    pub cues: u8,
     /// The weather it last knew of.
     sky: Option<Sky>,
     /// The radio has a voice (the game's: Piper, `chopper2-app/src/voice.rs`): a message is not
@@ -260,11 +251,6 @@ impl Radio {
         if self.showing.is_none() && self.received(now) {
             if let Some(m) = self.queue.pop_front() {
                 self.held = None;
-                self.cues |= match m.tone {
-                    Tone::News => cue::RADIO,
-                    Tone::Good => cue::GOOD,
-                    Tone::Bad => cue::BAD,
-                };
                 self.last = Some(m.clone());
                 self.showing = Some((m, now));
             }
@@ -322,7 +308,7 @@ mod tests {
         r.tick(0);
         // Four queued at most: M0 and M1 were dropped.
         assert_eq!(r.showing.as_ref().unwrap().0.text, "M2");
-        assert_eq!(r.cues, cue::RADIO);
+        assert_eq!(r.shown().unwrap().0.tone, Tone::News);
         r.tick(SHOW - 1);
         assert_eq!(r.showing.as_ref().unwrap().0.text, "M2");
         r.tick(SHOW);
@@ -361,14 +347,15 @@ mod tests {
         assert_eq!(r.waiting().map(|m| m.text.as_str()).collect::<Vec<_>>(), ["ONE", "TWO"]);
         r.tick(10);
         r.tick(40);
-        assert!(r.showing.is_none() && r.cues == 0, "not received yet");
+        assert!(r.shown().is_none(), "not received yet");
         // (The second's words first: it still waits its turn.)
         r.ready(Message { caption: None, text: "TWO".into(), tone: Tone::News });
         r.tick(50);
         assert!(r.showing.is_none());
         r.ready(Message { caption: None, text: "ONE".into(), tone: Tone::Good });
         r.tick(60);
-        assert_eq!((r.showing.as_ref().unwrap().0.text.as_str(), r.cues), ("ONE", cue::GOOD));
+        let (m, at) = r.shown().unwrap();
+        assert_eq!((m.text.as_str(), m.tone, at), ("ONE", Tone::Good, 60));
         r.tick(60 + SHOW);
         assert_eq!(r.showing.as_ref().unwrap().0.text, "TWO");
         // A voice that never answers holds a message up for `HOLD` ticks, no longer.

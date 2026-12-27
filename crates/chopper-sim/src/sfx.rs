@@ -205,21 +205,17 @@ pub mod patch {
     pub const LAUNCH: u8 = 6;
     pub const HIT: u8 = 7;
     pub const LOCK: u8 = 8;
-    /// The radio (`radio::cue`, the port's): a message, good news, bad news.
-    pub const RADIO: u8 = 9;
-    pub const NEWS_GOOD: u8 = 10;
-    pub const NEWS_BAD: u8 = 11;
     /// The engines (from here on: they loop until stopped, [`super::engines`]).
-    pub const TRUCK: u8 = 12;
-    pub const TANK: u8 = 13;
-    pub const BOAT: u8 = 14;
-    pub const SHIP: u8 = 15;
-    pub const ROTOR: u8 = 16;
-    pub const DIESEL: u8 = 17;
+    pub const TRUCK: u8 = 9;
+    pub const TANK: u8 = 10;
+    pub const BOAT: u8 = 11;
+    pub const SHIP: u8 = 12;
+    pub const ROTOR: u8 = 13;
+    pub const DIESEL: u8 = 14;
     pub const ENGINE: u8 = TRUCK;
     /// The one-shots ([`super::PATCHES`]), then the engines ([`super::ENGINES`]).
     pub const ONE_SHOTS: usize = ENGINE as usize;
-    pub const COUNT: usize = 18;
+    pub const COUNT: usize = 15;
 }
 
 /// A pair playing `id` (its patch + 1) plays an engine.
@@ -302,12 +298,6 @@ pub static PATCHES: [[u8; PATCH]; patch::ONE_SHOTS] = [
     [0x18, 4, PULSE, 0x08, 0x00, 0, 0x23, 0, TRI | RING, 0x09, 0x00, 0, 0x50, 0, NOISE, 0x05, 0x00, 0, 0x00, LP, 0xFF, 0, 0, 3, 40, 8],
     // LOCK: a two-tone beep, unfiltered.
     [0x40, 8, PULSE, 0x00, 0xA4, 0, 0x50, 8, PULSE, 0x00, 0xA4, 0, 0x00, 0, 0, 0x00, 0x00, 0, 0x00, LP, 0xFF, 0, 0, 10, 24, 6],
-    // RADIO: the squelch opening (a short hiss), then a pulse blip stepping up a fifth: a message.
-    [0x36, 8, PULSE, 0x00, 0x60, 3, 0x00, 0, 0, 0x00, 0x00, 0, 0x60, 0, NOISE, 0x04, 0x00, 0, 0x00, LP, 0xFF, 0, 6, 9, 22, 5],
-    // NEWS_GOOD: two pulses rising together, bright.
-    [0x2C, 8, PULSE, 0x00, 0x80, 4, 0x42, 8, PULSE, 0x00, 0x80, 6, 0x60, 0, NOISE, 0x03, 0x00, 0, 0x00, LP, 0xFF, 0, 8, 14, 30, 5],
-    // NEWS_BAD: a low saw and a pulse falling apart, slower.
-    [0x30, 0, SAW, 0x00, 0x90, -3i8 as u8, 0x24, 8, PULSE, 0x00, 0x90, -4i8 as u8, 0x60, 0, NOISE, 0x03, 0x00, 0, 0x00, LP, 0xFF, 0, 10, 18, 36, 5],
 ];
 
 /// The engines' patches (from [`patch::ENGINE`]; in their own overlay, `.text.sfxeng`).
@@ -348,8 +338,7 @@ const _: () = {
     let mut k = 0;
     while k < PATCHES.len() {
         let own = k == patch::HIT as usize || k == patch::LOCK as usize;
-        let radio = k == patch::RADIO as usize || k == patch::NEWS_GOOD as usize || k == patch::NEWS_BAD as usize;
-        assert!(filtered(&PATCHES[k]) || own || radio);
+        assert!(filtered(&PATCHES[k]) || own);
         k += 1;
     }
     let mut k = 0;
@@ -958,13 +947,6 @@ fn events<H: Hw + ?Sized>(hw: &mut H, a: &Agent, now: u16, dt: u16, flash: u8, l
     }
     if lock >= crate::hud::LOCK_TICKS && hw.peek(STATE + state::LOCK) < crate::hud::LOCK_TICKS {
         play(hw, a, patch::LOCK, 0, 0, 0, OWN, now);
-    }
-    // The radio's (the port's: `radio::cue` bits).
-    let cues = core::mem::take(&mut hw.state().cues);
-    for (bit, sound) in [(1u8, patch::RADIO), (2, patch::NEWS_GOOD), (4, patch::NEWS_BAD)] {
-        if cues & bit != 0 {
-            play(hw, a, sound, 0, 0, 0, OWN, now);
-        }
     }
 }
 

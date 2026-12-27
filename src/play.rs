@@ -379,6 +379,7 @@ fn flight<'w>(
             (whole, paused, fired, commands, weapons, hint) = (false, false, false, 0, 0, 0);
             video.pending = None;
             reset_input = true;
+            spoke = None;
             audio.restart();
             audio.pause(false);
             crate::println!("flight mode {} at tick {} in {} ms", mode, clock, (crate::time_us() - reload) / 1000);
@@ -422,7 +423,11 @@ fn flight<'w>(
             // SAFETY: the pads' motors.
             unsafe { zp_rumble(low as u32, high as u32, ms) };
         }
+        let speech_was_on = play.menu.voice();
         let resume = paused && play.menu.update(input.menu_keys, choose);
+        if speech_was_on && !play.menu.voice() {
+            audio.stop_speech();
+        }
         if paused || release || input.pause {
             release = input.menu_keys != 0;
             input = Input { pause: input.pause, quit: input.quit, menu_keys: input.menu_keys, ..Default::default() };
@@ -477,17 +482,11 @@ fn flight<'w>(
                         run.report();
                     }
                 }
-                // The radio's words, once, as its message comes (its chirp is in this tick's writes).
-                let shown = play.game.radio.shown().map(|(m, at)| (m.tone, m.caption.clone(), at));
-                if let Some((tone, caption, at)) = shown
+                if let Some((message, at)) = play.game.radio.shown()
                     && spoke != Some(at)
                 {
                     spoke = Some(at);
-                    if let Some(caption) = &caption
-                        && play.menu.voice()
-                    {
-                        audio.say(tone, caption);
-                    }
+                    audio.say(message, play.menu.voice());
                 }
                 if let Some(sid) = step.sid {
                     let writes = sid

@@ -151,7 +151,7 @@ enum { RING = 16384 };
 static int16_t ring[RING][2];
 static _Atomic uint32_t ring_read, ring_write, lost;
 static WAAudioContext context;
-static WAAudioNode bed, voices;
+static WAAudioNode bed;
 static bool worklet_started;
 static void start_worklet(void);
 static void pump_radio(void);
@@ -325,9 +325,8 @@ void check_voice(const char *name)
     if (++checking == 16) drain_checks();
 }
 
-void finish_voice_checks(void) { drain_checks(); }
-
 #include "music.h"
+#include "radio.h"
 
 /* Keep one sentence decoding at a time. Each part has its own destination,
  * so callback order cannot change the order of the words. */
@@ -336,6 +335,7 @@ typedef struct Speech {
     char names[512];
     WAAudioBuffer clips[32];
     unsigned count;
+    bool onboard, cancelled;
 } Speech;
 static Speech *first_line, *last_line;
 
@@ -344,12 +344,59 @@ static void received_clip(WAAudioBuffer buffer, void *user)
     *(WAAudioBuffer *)user = buffer;
 }
 
+/* Called with the game paused, when turning speech off or changing flights. */
+void stop_speech(void)
+{
+    /* Pending decode callbacks still own pointers into the first line. */
+    for (Speech *line = first_line; line; line = line->next) line->cancelled = true;
+    const double now = waBaseAudioContextGetCurrentTime(context);
+    if (radio_free <= now) return;
+    radio_free = 0;
+    const WAAudioParam under = waGainNodeGetGain(bed);
+    waAudioParamCancelScheduledValues(under, now);
+    waAudioParamSetValueAtTime(under, 1, now);
+    /* Scheduled sources can finish silently on the old, disconnected graph. */
+    waAudioNodeDisconnect(voices);
+    waRelease(voices);
+    waRelease(radio_in);
+    waRelease(noise_in);
+    init_radio();
+}
+
+static void schedule_speech(const Speech *line)
+{
+    static bool heard;
+    if (!heard) puts("Chopper 2: radio clips decoded");
+    heard = true;
+    /* Fit the click and hiss inside the existing scheduling lead. The
+     * compressor looks ahead three 128-frame quanta at 48 kHz. */
+    const double lead = line->onboard ? 0 : 0.080;
+    const double delay = line->onboard ? 0 : 0.008;
+    const double start = fmax(radio_free, waBaseAudioContextGetCurrentTime(context) + 0.4 - lead);
+    const WAAudioParam under = waGainNodeGetGain(bed);
+    /* Cancel a pending release if the next call follows immediately. */
+    waAudioParamCancelScheduledValues(under, start - 0.05);
+    waAudioParamSetTargetAtTime(under, 0.6f, start - 0.05, 0.02);
+    double at = start + lead - delay;
+    for (unsigned i = 0; i < line->count; i++) {
+        if (i) at += 0.03;
+        const WAAudioNode node = waBaseAudioContextCreateBufferSource(context);
+        waAudioBufferSourceNodeSetBuffer(node, line->clips[i]);
+        waAudioNodeConnect(node, line->onboard ? voices : radio_in, 0, 0);
+        waAudioScheduledSourceNodeStart(node, at);
+        at += waAudioBufferGetDuration(line->clips[i]);
+        waRelease(node);
+    }
+    const double end = line->onboard ? at : receiver_noise(start, at + delay + 0.070, false);
+    waAudioParamSetTargetAtTime(under, 1, end, 0.02);
+    radio_free = end + 0.03;
+}
+
 static void pump_radio(void)
 {
-    static double next;
     Speech *line = first_line;
     if (!line) return;
-    if (!line->count) {
+    if (!line->count && !line->cancelled) {
         for (char *name = strtok(line->names, " "); name; name = strtok(NULL, " ")) {
             if (line->count >= 32) quit(4);
             load_clip(name, received_clip, &line->clips[line->count++]);
@@ -358,24 +405,8 @@ static void pump_radio(void)
     for (unsigned i = 0; i < line->count; i++)
         if (!line->clips[i]) return;
 
-    static bool heard;
-    if (!heard) puts("Chopper 2: radio clips decoded");
-    heard = true;
-    const WAAudioParam under = waGainNodeGetGain(bed);
-    double at = waBaseAudioContextGetCurrentTime(context) + 0.4;
-    if (at < next) at = next;
-    waAudioParamSetTargetAtTime(under, 0.6f, at - 0.05, 0.02);
-    for (unsigned i = 0; i < line->count; i++) {
-        const WAAudioNode node = waBaseAudioContextCreateBufferSource(context);
-        waAudioBufferSourceNodeSetBuffer(node, line->clips[i]);
-        waAudioNodeConnect(node, voices, 0, 0);
-        waAudioScheduledSourceNodeStart(node, at);
-        at += waAudioBufferGetDuration(line->clips[i]) + 0.03;
-        waRelease(line->clips[i]);
-        waRelease(node);
-    }
-    waAudioParamSetTargetAtTime(under, 1, at, 0.02);
-    next = at;
+    if (!line->cancelled) schedule_speech(line);
+    for (unsigned i = 0; i < line->count; i++) waRelease(line->clips[i]);
     first_line = line->next;
     if (!first_line) last_line = NULL;
     free(line);
@@ -390,23 +421,63 @@ static void start_worklet(void)
 static void audio_init(void)
 {
     context = waAudioContextCreate();
-    const WAAudioNode out = waBaseAudioContextGetDestination(context);
     bed = waBaseAudioContextCreateGain(context);
-    voices = waBaseAudioContextCreateGain(context);
-    waAudioParamSetValue(waGainNodeGetGain(voices), 0.5f);
-    waAudioNodeConnect(bed, out, 0, 0);
-    waAudioNodeConnect(voices, out, 0, 0);
+    waAudioNodeConnect(bed, waBaseAudioContextGetDestination(context), 0, 0);
+    init_radio();
 }
 
-void voice(const char *names, size_t n)
+void voice(const char *names, size_t n, bool onboard)
 {
     if (!n) return;
     Speech *line = calloc(1, sizeof *line);
     if (!line || n >= sizeof line->names) quit(4);
     memcpy(line->names, names, n);
+    line->onboard = onboard;
     if (last_line) last_line->next = line;
     else first_line = line;
     last_line = line;
+}
+
+/* Audio test cartridge only. Measure the actual receiver output, including
+ * the gap between a two-clip call and the speech-off cue that follows it. */
+static float rms(const float *samples, int ms)
+{
+    float sum = 0;
+    for (int i = 0; i < 48 * ms; ++i) sum += samples[i] * samples[i];
+    return sqrtf(sum / (48 * ms));
+}
+
+void finish_voice_checks(void)
+{
+    drain_checks();
+    const WAAudioNode meter = waBaseAudioContextCreateAnalyser(context);
+    enum { FRAMES = 32768 };
+    waAnalyserNodeSetFftSize(meter, FRAMES);
+    waAudioNodeConnect(voices, meter, 0, 0);
+    const char call[] = "voice/good/we-took.opus voice/good/depot-cedar.opus";
+    voice(call, sizeof call - 1, false);
+    while (first_line) {
+        pump();
+        pump_radio();
+        nap(1);
+    }
+    const double end = radio_free - 0.030;
+    radio_squelch();
+    while (waBaseAudioContextGetCurrentTime(context) < radio_free + 0.04) nap(1);
+
+    /* Locate the tail's end in the analyser history on the audio clock. */
+    float samples[FRAMES];
+    int offset = FRAMES - (int)((waBaseAudioContextGetCurrentTime(context) - end) * 48000);
+    waAnalyserNodeGetFloatTimeDomainData(meter, samples, FRAMES);
+    waRelease(meter);
+    if (offset < 48 * 400 || offset + 48 * 80 > FRAMES) quit(4);
+    const float *close = samples + offset;
+    float speech = rms(close - 48 * 400, 200);
+    float tail = rms(close - 48 * 55, 45);
+    float gap = rms(close + 48 * 10, 10);
+    float cue = rms(close + 48 * 40, 40);
+    printf("radio: speech %.5f, tail %.5f, gap %.5f, quiet cue %.5f RMS\n", speech, tail, gap, cue);
+    if (!(speech > tail && tail > cue && cue > 0.001f && gap < 0.0001f)) quit(4);
 }
 
 void single_frame(void);

@@ -46,6 +46,8 @@ The score uses **20 stereo recordings** at 48 kHz, encoded as 256 kbps Opus. Eac
 
 The radio builds sentences from **1,142 English clips** in 48 kHz mono Opus. See the [speech index](assets/voice/index.txt) for the transcripts. The build checks the index against both the game's vocabulary and the files on disk.
 
+Incoming calls open with a soft click. The receiver limits speech to the 300–3,000 Hz voice band, keeps a faint hiss between words and closes with a short burst of static. Rotor status and cargo reports come through the onboard intercom without these effects. With radio speech off, incoming calls still make a quiet squelch and onboard reports are silent. The HUD shows both kinds of messages.
+
 Rank 2 mixes the sound when at least three ranks are available. Otherwise rank 0 handles it. Zeus 2 decodes the music and radio asynchronously on a native thread that the OS schedules independently. Web Audio schedules the clips and lowers the music and effects during speech. The mixer synthesizes the rotor, turbine, weather, island sounds and SID effects as you fly.
 
 The packer splits each recording into independently decodable Ogg streams of about half a second. It copies the Opus packets and includes 80 ms of pre-roll at interior boundaries. The player discards that pre-roll and schedules each section on the same audio clock. Only a few seconds of decoded music are needed at a time.
@@ -70,7 +72,7 @@ CHOPPER_SCENARIO=delay sh zeus2/build.sh
 python3 zeus2/check.py integration
 ```
 
-The audio check decodes every radio clip and music section in the player. Integration compares the same inputs at 30, 60 and 120 FPS, then tests a slow renderer with a separate presentation rank. Reports, logs and screenshots go to `build-zeus2/`.
+The audio check decodes every radio clip and music section in the player. It measures speech, closing static, silence and the speech-off cue from the receiver output. Integration compares the same inputs at 30, 60 and 120 FPS, then tests a slow renderer with a separate presentation rank. Reports, logs and screenshots go to `build-zeus2/`.
 
 ## License
 

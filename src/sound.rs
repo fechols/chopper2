@@ -1,5 +1,6 @@
 //! Zeus 2 mixer. The same command stream drives local and remote audio.
 use crate::messages::*;
+use chopper::speech::Playback;
 use chopper_audio::score::{Mood, Score};
 use chopper_audio::{Frame, Mixer, SamplingMethod, TICK};
 use serde::{Deserialize, Serialize};
@@ -7,7 +8,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize)]
 enum Command {
     Play(Frame, Mood),
-    Say(String),
+    Say(Playback),
+    StopSpeech,
     Pause(bool),
     Restart,
 }
@@ -15,7 +17,9 @@ enum Command {
 unsafe extern "C" {
     fn pcm(samples: *const [i16; 2], frames: usize) -> u32;
     fn pause_audio(hold: bool);
-    fn voice(ptr: *const u8, size: usize);
+    fn voice(ptr: *const u8, size: usize, onboard: bool);
+    fn radio_squelch();
+    fn stop_speech();
     fn music_tick(take: u32, fade: bool) -> bool;
     fn check_music();
     fn finish_voice_checks();
@@ -62,11 +66,23 @@ impl Local {
                 unsafe { pause_audio(p) };
                 false
             }
-            Command::Say(s) => {
-                unsafe { voice(s.as_ptr(), s.len()) };
+            Command::Say(line) => {
+                // The host copies the clip list before returning.
+                unsafe {
+                    match line {
+                        Playback::Radio(s) => voice(s.as_ptr(), s.len(), false),
+                        Playback::Onboard(s) => voice(s.as_ptr(), s.len(), true),
+                        Playback::Squelch => radio_squelch(),
+                    }
+                }
+                false
+            }
+            Command::StopSpeech => {
+                unsafe { stop_speech() };
                 false
             }
             Command::Restart => {
+                unsafe { stop_speech() };
                 self.score.restart();
                 false
             }
@@ -123,15 +139,13 @@ impl Sound {
     pub fn send(&mut self, f: Frame, mood: Mood) {
         self.submit(Command::Play(f, mood))
     }
-    pub fn say(&mut self, tone: chopper::radio::Tone, text: &chopper2_render::text::Phrase) {
-        if let Some(parts) = chopper::speech::parts(text) {
-            let tone = chopper::speech::TONES[tone as usize % 3];
-            let files = parts
-                .iter()
-                .map(|p| chopper::speech::file(tone, p))
-                .collect::<Vec<_>>();
-            self.submit(Command::Say(files.join(" ")));
+    pub fn say(&mut self, message: &chopper::radio::Message, enabled: bool) {
+        if let Some(line) = chopper::speech::playback(message, enabled) {
+            self.submit(Command::Say(line));
         }
+    }
+    pub fn stop_speech(&mut self) {
+        self.submit(Command::StopSpeech)
     }
     pub fn restart(&mut self) {
         self.submit(Command::Restart)

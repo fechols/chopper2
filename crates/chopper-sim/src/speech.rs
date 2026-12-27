@@ -11,7 +11,7 @@ use chopper_nostd::prelude::*;
 use alloc::collections::BTreeSet;
 use chopper_text::{Key as K, Lang, Phrase as P};
 
-use crate::radio::Tone;
+use crate::radio::{Message, Tone};
 use crate::warsim::site::NAMES;
 
 /// The largest number there is a clip of.
@@ -123,6 +123,30 @@ pub fn voice(tone: Tone) -> &'static str {
 /// The file of a part said in a tone's voice, among the cartridge's.
 pub fn file(tone: Tone, part: &str) -> String {
     format!("voice/{}/{}.opus", voice(tone), slug(part))
+}
+
+/// One mixer command per message. The clip names are space-separated in playback order.
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Playback {
+    Radio(String),
+    Onboard(String),
+    Squelch,
+}
+
+/// Only the helicopter's own status reports come over the intercom. A mission
+/// ordering a pickup or delivery still comes from outside the aircraft.
+pub fn playback(message: &Message, enabled: bool) -> Option<Playback> {
+    let onboard = matches!(
+        message.caption.as_ref(),
+        Some(P::Label(K::Computer | K::Idle | K::Empty) | P::Format(K::Aboard | K::Unloaded, _))
+    );
+    if enabled && let Some(words) = message.caption.as_ref().and_then(parts) {
+        let files = words.iter().map(|p| file(message.tone, p)).collect::<Vec<_>>().join(" ");
+        Some(if onboard { Playback::Onboard(files) } else { Playback::Radio(files) })
+    } else {
+        // A text-only incoming message still opens the receiver briefly.
+        (!onboard).then_some(Playback::Squelch)
+    }
 }
 
 fn site(kind: usize, town: usize) -> P {
@@ -267,6 +291,41 @@ mod tests {
 
     fn said(caption: &P) -> Vec<String> {
         parts(caption).unwrap()
+    }
+
+    #[test]
+    fn onboard_reports_bypass_the_receiver_and_are_silent_with_speech_off() {
+        for caption in [
+            K::Computer.into(),
+            K::Idle.into(),
+            K::Empty.into(),
+            P::new(K::Aboard, [P::Number(4), K::Wounded.into()]),
+            P::new(K::Unloaded, [P::Number(2), K::Ammo.into()]),
+        ] {
+            let m = Message { caption: Some(caption), text: String::new(), tone: Tone::News };
+            assert!(matches!(playback(&m, true), Some(Playback::Onboard(_))));
+            assert_eq!(playback(&m, false), None);
+        }
+    }
+
+    #[test]
+    fn a_radio_call_uses_one_channel_for_the_entire_sentence() {
+        let fly = P::new(K::Fly, [K::Ammo.into(), site(3, 2)]);
+        for (key, tone, first) in [
+            (K::Mission, Tone::News, "mission"),
+            (K::Complete, Tone::Good, "mission-complete"),
+            (K::Failed, Tone::Bad, "mission-failed"),
+        ] {
+            let caption = P::new(key, [fly.clone(), P::Empty]);
+            let m = Message { caption: Some(caption), text: String::new(), tone };
+            let dir = voice(tone);
+            assert_eq!(playback(&m, true), Some(Playback::Radio(format!(
+                "voice/{dir}/{first}.opus voice/{dir}/fly-ammunition-to.opus voice/{dir}/depot-cedar.opus"
+            ))));
+            assert_eq!(playback(&m, false), Some(Playback::Squelch));
+        }
+        let text_only = Message { caption: None, text: "INCOMING".into(), tone: Tone::Bad };
+        assert_eq!(playback(&text_only, true), Some(Playback::Squelch));
     }
 
     #[test]

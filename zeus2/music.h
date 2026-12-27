@@ -18,23 +18,23 @@ static void open_track(uint32_t take)
     snprintf(track.path, sizeof track.path, "music/%02u-%c.opus", take / 2 + 1, 'a' + take % 2);
     snprintf(index, sizeof index, "music/%02u-%c.idx", take / 2 + 1, 'a' + take % 2);
     size_t bytes = 0;
-    track.links = fetchArrayBuffer(index, &bytes);
+    track.links = await_bytes(fetchArrayBuffer(index), &bytes);
     track.count = bytes / sizeof(Link);
     if (!track.links || !track.count || bytes % sizeof(Link) ||
-        track.links[track.count - 1].end != fetchByteLength(track.path)) quit(4);
+        track.links[track.count - 1].end != await_number(fetchByteLength(track.path))) quit(4);
     track.at = 0;
 }
 
-static void submit_link(size_t at, WADecodeSuccessCallback done)
+static void submit_link(size_t at, Decoded done)
 {
-    static uint8_t data[24576];
     uint32_t offset = at ? track.links[at - 1].end : 0;
     Link *link = &track.links[at];
     size_t bytes = link->end - offset;
-    if (bytes > sizeof data || fetchRange(track.path, offset, data, bytes) != bytes) quit(4);
-    decode(data, bytes, done, link);
+    if (!bytes || bytes > 24576) quit(4);
+    load_sound(fetchRange(track.path, offset, bytes), bytes, done, link);
 }
 
+/* Runs inside the event loop. See `broken`. */
 static void validate_link(WAAudioBuffer buffer, Link *link)
 {
     uint32_t frames = waAudioBufferGetLength(buffer);
@@ -42,7 +42,7 @@ static void validate_link(WAAudioBuffer buffer, Link *link)
         waAudioBufferGetSampleRate(buffer) != 48000) {
         fprintf(stderr, "%s link %zu: decoded %u frames, expected %u\n",
                 track.path, (size_t)(link - track.links) + 1, frames, link->frames);
-        quit(4);
+        broken = 4;
     }
 }
 

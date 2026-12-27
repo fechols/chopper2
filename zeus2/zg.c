@@ -19,6 +19,7 @@
 
 #include <web.h>
 #include <webgpu/webgpu.h>
+#include "await.h"
 
 _Noreturn void quit(int code);
 enum { SAMPLER_BINDING = 1 };
@@ -132,6 +133,18 @@ static void need(bool ok, const char *what)
 
 static void on_adapter(WGPURequestAdapterStatus status, WGPUAdapter a, WGPUStringView message, void *u1, void *u2) { adapter = a; }
 static void on_device(WGPURequestDeviceStatus status, WGPUDevice d, WGPUStringView message, void *u1, void *u2) { device = d; }
+static void on_pipeline(WGPUCreatePipelineAsyncStatus status, WGPURenderPipeline p, WGPUStringView message, void *to, void *u2)
+{
+    if (status == WGPUCreatePipelineAsyncStatus_Success) *(WGPURenderPipeline *)to = p;
+    else fprintf(stderr, "chopper2: pipeline: %.*s\n", (int)(message.length > 400 ? 400 : message.length), message.data);
+}
+/* Zeus 2 answers on a later turn. The pipelines are in the cartridge's
+ * list, so this returns as soon as the console has looked one up. */
+static void answer(WGPUFuture future)
+{
+    WGPUFutureWaitInfo wait = { .future = future };
+    need(future.id && wgpuInstanceWaitAny(instance, 1, &wait, UINT64_MAX) == WGPUWaitStatus_Success, "answer from WebGPU");
+}
 static void on_error(WGPUDevice const *d, WGPUErrorType type, WGPUStringView message, void *u1, void *u2)
 {
     static int said;
@@ -141,7 +154,7 @@ static void on_error(WGPUDevice const *d, WGPUErrorType type, WGPUStringView mes
 static WGPUShaderModule module_of(const char *name)
 {
     size_t size;
-    void *code = fetchArrayBuffer(name, &size);
+    void *code = await_bytes(fetchArrayBuffer(name), &size);
     need(code != NULL, name);
     WGPUShaderModuleDescriptor desc = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
     WGPUShaderSourceSPIRV spirv = WGPU_SHADER_SOURCE_SPIRV_INIT;
@@ -273,7 +286,7 @@ static void scene_size(uint32_t height, uint32_t filter)
 static WGPUBindGroup smoke_make(WGPUBindGroupLayout layout)
 {
     size_t len;
-    void *bytes = fetchArrayBuffer("smoke.rgba", &len);
+    void *bytes = await_bytes(fetchArrayBuffer("smoke.rgba"), &len);
     enum { SIDE = 128, ROWS = SIDE * 10 };
     need(bytes && len == SIDE * ROWS * 4, "smoke.rgba");
     WGPUTextureDescriptor desc = WGPU_TEXTURE_DESCRIPTOR_INIT;
@@ -418,7 +431,12 @@ static WGPURenderPipeline pipeline_make(int kind, int32_t units, float slope)
      * is OpenGL's way up (zg_frame turns each block's y over). */
     desc.primitive.frontFace = CHOPPER_FRONT;
     desc.primitive.cullMode = cull ? WGPUCullMode_Back : WGPUCullMode_None;
-    WGPURenderPipeline p = wgpuDeviceCreateRenderPipeline(device, &desc);
+    WGPURenderPipeline p = NULL;
+    WGPUCreateRenderPipelineAsyncCallbackInfo made = WGPU_CREATE_RENDER_PIPELINE_ASYNC_CALLBACK_INFO_INIT;
+    made.mode = WGPUCallbackMode_WaitAnyOnly;
+    made.callback = on_pipeline;
+    made.userdata1 = &p;
+    answer(wgpuDeviceCreateRenderPipelineAsync(device, &desc, made));
     need(p != NULL, "pipeline");
     return p;
 }
@@ -446,9 +464,10 @@ void zg_init(uint32_t atlas_size, const uint8_t *mask, uint32_t width, uint32_t 
 {
     instance = wgpuCreateInstance(NULL);
     WGPURequestAdapterCallbackInfo adapter_info = WGPU_REQUEST_ADAPTER_CALLBACK_INFO_INIT;
-    adapter_info.mode = WGPUCallbackMode_AllowSpontaneous;
+    adapter_info.mode = WGPUCallbackMode_WaitAnyOnly;
     adapter_info.callback = on_adapter;
-    wgpuInstanceRequestAdapter(instance, NULL, adapter_info);
+    answer(wgpuInstanceRequestAdapter(instance, NULL, adapter_info));
+    need(adapter != NULL, "WebGPU adapter");
     WGPUDeviceDescriptor device_desc = WGPU_DEVICE_DESCRIPTOR_INIT;
     const WGPUFeatureName timestamp = WGPUFeatureName_TimestampQuery;
     if (wgpuAdapterHasFeature(adapter, timestamp)) {
@@ -457,9 +476,9 @@ void zg_init(uint32_t atlas_size, const uint8_t *mask, uint32_t width, uint32_t 
     }
     device_desc.uncapturedErrorCallbackInfo.callback = on_error;
     WGPURequestDeviceCallbackInfo device_info = WGPU_REQUEST_DEVICE_CALLBACK_INFO_INIT;
-    device_info.mode = WGPUCallbackMode_AllowSpontaneous;
+    device_info.mode = WGPUCallbackMode_WaitAnyOnly;
     device_info.callback = on_device;
-    wgpuAdapterRequestDevice(adapter, &device_desc, device_info);
+    answer(wgpuAdapterRequestDevice(adapter, &device_desc, device_info));
     need(device != NULL, "WebGPU device");
     queue = wgpuDeviceGetQueue(device);
     timer_init();

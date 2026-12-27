@@ -10,9 +10,9 @@ Each Turbo rank runs its own copy of the program with a private 4 GiB address sp
 
 ## Build and play
 
-Use matching Zeus 2 SDK and player builds from [commit b40f0aa](https://github.com/fechols/zeus2/commit/b40f0aa67af80d7e5e5c90eaf038279affab9dcb) or later. The SDK header must provide `WADecodePromise` and the player must implement the corresponding audio calls. Older releases that only decode synchronously cannot play this cartridge.
+Use matching Zeus 2 SDK and player builds from [commit bcecd75](https://github.com/fechols/zeus2/commit/bcecd75) or later. The SDK must provide `<webpromise.h>` and the player the `web.v2` calls. Older releases with the synchronous SDK cannot build or play this cartridge.
 
-1. Check out Zeus 2 next to this repository as `../zeus2`. Follow its build instructions and run `cargo build --locked --release -p zeus2 -p zeus-cart` there.
+1. Check out Zeus 2 next to this repository as `../zeus2`. Follow its build instructions and run `cargo build --locked --release -p zeus2` and `cargo build --locked --release -p zeus-cart --features tool` there.
 2. Install Rust with rustup, [WASI SDK 35](https://github.com/WebAssembly/wasi-sdk/releases), Python 3.10 or later, and the Vulkan SDK tools `glslc` and `spirv-val`. Set `WASI_SDK` if you installed it outside the Zeus 2 SDK's default location.
 3. Run the commands below from this directory on Linux or in Git Bash in a Visual Studio developer environment on Windows.
 

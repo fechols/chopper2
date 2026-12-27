@@ -8,6 +8,7 @@
 #include <string.h>
 #include <web.h>
 #include <webaudio.h>
+#include "await.h"
 
 /* The game's (src/lib.rs, src/display.rs). */
 void start(bool last_provoking_vertex);
@@ -72,7 +73,7 @@ static void on_pointer(const Event *e)
     pthread_mutex_lock(&mouse_lock);
     if (e->type == EVENT_POINTERDOWN) {
         steering = true;
-        requestPointerLock();
+        webPromiseRelease(requestPointerLock());
         if (e->pointer.buttons & 4) mouse_x = mouse_y = 0;
     }
     if (steering && e->type == EVENT_POINTERMOVE) {
@@ -118,19 +119,27 @@ static uint32_t read_pads(const Gamepad *all, int16_t *pads)
 void zp_rumble(uint32_t low, uint32_t high, uint32_t ms)
 {
     const GamepadEffectParameters p = { .duration = ms, .strongMagnitude = low / 65535.0, .weakMagnitude = high / 65535.0 };
-    for (int i = 0; i < GAMEPADS; i++) gamepadPlayEffect(i, GAMEPAD_EFFECT_DUAL_RUMBLE, &p);
+    for (int i = 0; i < GAMEPADS; i++) webPromiseRelease(gamepadPlayEffect(i, GAMEPAD_EFFECT_DUAL_RUMBLE, &p));
 }
 
 /* The player's choices, kept in the cartridge's private files. */
 static const char *const prefs[] = { "language.txt", "fps.txt", "voice.txt" };
 uint32_t zp_load(uint32_t i, void *to)
 {
-    const int64_t n = getFile(prefs[i], to, 8);
-    return n < 0 ? 0 : n > 8 ? 8 : (uint32_t)n;
+    const WebBuffer saved = await_buffer(getFile(prefs[i]));
+    const size_t n = saved ? webBufferRead(saved, 0, to, 8) : 0;
+    webBufferRelease(saved);
+    return (uint32_t)n;
 }
+/* Returns once the console has committed the file. */
 int32_t zp_choose(uint32_t i, const void *value, uint32_t n)
 {
-    return createWritable(prefs[i], value, n);
+    const WebBuffer bytes = webBufferCopy(value, n);
+    const WebPromise write = createWritable(prefs[i], bytes);
+    webBufferRelease(bytes);
+    const bool kept = webPromiseGetError(await(write)) == WEB_OK;
+    webPromiseRelease(write);
+    return kept;
 }
 char *game_languages(void) { return languages(); }
 
@@ -144,6 +153,15 @@ static WAAudioNode bed, voices;
 static bool worklet_started;
 static void start_worklet(void);
 static void pump_radio(void);
+
+/* A completion runs inside the event loop, where closing the window is
+ * deferred until the loop returns. It leaves its failure here instead. */
+static int broken;
+static void pump(void)
+{
+    webProcessEvents();
+    if (broken) quit(broken);
+}
 
 static bool process(const float *in, float *out, const WAAudioWorkletGlobalScope *scope, void *user)
 {
@@ -181,7 +199,7 @@ uint32_t pcm(const int16_t (*samples)[2], size_t n)
         atomic_fetch_add(&lost, (uint32_t)n);
     /* A Turbo mixer spends its life in the command loop. Give Web Audio
      * a turn here even when this rank never returns to the frame loop. */
-    waProcessEvents();
+    pump();
     pump_radio();
     return atomic_load(&lost);
 }
@@ -198,8 +216,7 @@ static void set_pause(bool console, bool held)
     bool paused = menu_pause || atomic_load(&hidden);
     if (paused != before) {
         atomic_store(&hold, paused ? 2 : 0);
-        if (paused) waAudioContextSuspend(context);
-        else waAudioContextResume(context);
+        webPromiseRelease(paused ? waAudioContextSuspend(context) : waAudioContextResume(context));
     }
     pthread_mutex_unlock(&pause_lock);
 }
@@ -223,35 +240,62 @@ static void visibility(const Event *event)
     if (suspended) suspend_input();
     if (suspended && !resume) {
         resume = waBaseAudioContextGetState(context) == WAAudioContextState_Running;
-        if (resume) waAudioContextSuspend(context);
+        if (resume) webPromiseRelease(waAudioContextSuspend(context));
     } else if (!suspended && resume) {
         resume = false;
-        waAudioContextResume(context);
+        webPromiseRelease(waAudioContextResume(context));
     }
 }
 
-static void decode_error(const char *name, void *user)
+/* A sound goes from the cartridge to the decoder inside the console.
+ * The event loop keeps each promise alive until its callback. */
+typedef void (*Decoded)(WAAudioBuffer buffer, void *user);
+typedef struct {
+    Decoded done;
+    void *user;
+    size_t bytes; /* expected, or 0 for a whole file */
+} Sound;
+
+static void decoded(WebPromise p, void *data)
 {
-    (void)user;
-    fprintf(stderr, "Chopper 2: decodeAudioData failed (%s)\n", name);
-    quit(4);
+    const Sound sound = *(Sound *)data;
+    free(data);
+    const WAAudioBuffer buffer = webPromiseTakeAudioBuffer(p);
+    if (buffer) {
+        sound.done(buffer, sound.user);
+        return;
+    }
+    fprintf(stderr, "Chopper 2: decodeAudioData failed (%d)\n", (int)webPromiseGetError(p));
+    broken = 4;
 }
 
-static void decode(const void *data, size_t size, WADecodeSuccessCallback done, void *user)
+static void fetched(WebPromise p, void *data)
 {
-    WADecodePromise promise = waBaseAudioContextDecodeAudioData(context, data, size, done, decode_error, user);
-    if (!promise) quit(4);
-    /* The event loop keeps the promise alive until its callback. */
-    waDecodePromiseRelease(promise);
+    const Sound *sound = data;
+    const WebBuffer file = webPromiseTakeBuffer(p);
+    const WebPromise work =
+        file && (!sound->bytes || webBufferSize(file) == sound->bytes) ? waBaseAudioContextDecodeAudioData(context, file) : NULL;
+    webBufferRelease(file);
+    if (!webPromiseThen(work, decoded, data)) {
+        fprintf(stderr, "Chopper 2: a sound is missing from the cartridge\n");
+        free(data);
+        broken = 4;
+    }
+    webPromiseRelease(work);
 }
 
-static void load_clip(const char *name, WADecodeSuccessCallback done, void *user)
+static void load_sound(WebPromise file, size_t bytes, Decoded done, void *user)
 {
-    size_t size;
-    void *bytes = fetchArrayBuffer(name, &size);
-    if (!bytes) quit(4);
-    decode(bytes, size, done, user);
-    free(bytes);
+    Sound *sound = malloc(sizeof *sound);
+    if (!sound) quit(4);
+    *sound = (Sound){ done, user, bytes };
+    if (!webPromiseThen(file, fetched, sound)) quit(4);
+    webPromiseRelease(file);
+}
+
+static void load_clip(const char *name, Decoded done, void *user)
+{
+    load_sound(fetchArrayBuffer(name), 0, done, user);
 }
 
 /* Only the audio test cartridge waits for completions. */
@@ -259,7 +303,7 @@ static unsigned checking;
 static void drain_checks(void)
 {
     while (checking) {
-        waProcessEvents();
+        pump();
         if (checking) nap(0.2);
     }
 }
@@ -268,7 +312,7 @@ static void checked_voice(WAAudioBuffer buffer, void *user)
 {
     (void)user;
     if (!waAudioBufferGetLength(buffer) || waAudioBufferGetNumberOfChannels(buffer) != 1 ||
-        waAudioBufferGetSampleRate(buffer) != 48000) quit(4);
+        waAudioBufferGetSampleRate(buffer) != 48000) broken = 4;
     waRelease(buffer);
     --checking;
 }

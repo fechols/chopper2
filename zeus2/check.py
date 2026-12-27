@@ -68,6 +68,7 @@ def run(player, data, name, seconds, keys="", *, variant="", ranks=None, fixed=N
         check("radio: verified 1142 clips" in stats["log"], "radio library")
         check("radio: speech " in stats["log"] and "quiet cue" in stats["log"], "radio output")
         check("music: verified 20 takes, 8894 links, 213152640 frames" in stats["log"], "soundtrack")
+        check("delay 480 samples, mono residue" in stats["log"], "music speaker output")
     elif variant == "-physics":
         check("Rapier flight and traffic checks passed" in stats["log"], name)
     elif not fixed:

@@ -35,7 +35,7 @@ And somewhere along the way, you'll discover that the most difficult maneuver in
 - **DAY AND NIGHT OPERATIONS!** Watch the sun set from your cockpit, then switch on your night-vision equipment.
 - **CHANGING WEATHER!** Rain, lightning, thunder, fog and shifting winds put your flying skills to the ultimate test.
 - **STEREOPHONIC SOUND!** Hear the whine of your turbine, the pounding of your rotor blades and the distant rumble of battle.
-- **A COMPLETE MUSICAL SCORE!** Twenty original stereo recordings that change with the fortunes of war.
+- **A COMPLETE MUSICAL SCORE!** Two virtual speakers bring twenty original recordings to life in simulated stereo. The score changes with the fortunes of war.
 - **AUTOMATIC PILOT!** Let the computer show you how it's done, then take the controls yourself.
 - **SPECIAL TIME TRIAL COURSE!** Race against the clock to prove you're the island's finest helicopter pilot!
 

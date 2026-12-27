@@ -12,7 +12,7 @@ The MIT permission notice in `music/LICENSE.txt` also applies to the Chopper MIT
 
 ## Soundtrack and speech
 
-The ten original compositions in two takes each are copyright 2026 Fredric Echols. Created with Suno on a paid plan and released under the MIT license. The game uses 48 kHz stereo Opus encodings of the author's recordings.
+The ten original compositions in two takes each are copyright 2026 Fredric Echols. Created with Suno on a paid plan and released under the MIT license. The game uses 48 kHz, 128 kbps mono Ogg Opus downmixes of the author's stereo recordings.
 
 The 1,142 English radio clips are generated speech from Piper. Bryce Beattie trained the three voices on public-domain recordings. News uses en_US-kristin-medium, good news uses en_US-bryce-medium and bad news uses en_US-norman-medium. See the voice license for attribution and the source voice index for the transcript. The clips are distributed under the game's license.
 

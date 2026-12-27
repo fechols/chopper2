@@ -42,7 +42,9 @@ Use the pause menu to change the language, frame rate or radio speech. Settings 
 
 ## Audio
 
-The score uses **20 stereo recordings** at 48 kHz, encoded as 256 kbps Opus. Each of ten themes has two takes. Flight shuffles the first six themes. Last Stand plays when your side holds less than a quarter of the occupied sites. A win plays Victory followed by Federation. A loss plays Horror. Ending music can finish across the automatic restart.
+The score uses **20 recordings** stored as 48 kHz mono Ogg Opus at 128 kbps. Each of ten themes has two takes. Flight shuffles the first six themes. Last Stand plays when your side holds less than a quarter of the occupied sites. A win plays Victory followed by Federation. A loss plays Horror. Ending music can finish across the automatic restart.
+
+For simulated stereo, Zeus 2 uses its HRTF panners to place two virtual speakers one meter away at ear level, 30° to the left and right of center. Both play the same recording. A quieter copy passes through a 250 Hz high-pass filter and a 10 ms delay. The mixer adds this copy to one speaker and subtracts it from the other. This keeps the bass centered and cancels the delayed sound when the channels are mixed down to mono.
 
 The radio builds sentences from **1,142 English clips** in 48 kHz mono Opus. See the [speech index](assets/voice/index.txt) for the transcripts. The build checks the index against both the game's vocabulary and the files on disk.
 
@@ -50,7 +52,7 @@ Incoming calls open with a soft click. The receiver limits speech to the 300–3
 
 Rank 2 mixes the sound when at least three ranks are available. Otherwise rank 0 handles it. Zeus 2 decodes the music and radio asynchronously on a native thread that the OS schedules independently. Web Audio schedules the clips and lowers the music and effects during speech. The mixer synthesizes the rotor, turbine, weather, island sounds and SID effects as you fly.
 
-The packer splits each recording into independently decodable Ogg streams of about half a second. It copies the Opus packets and includes 80 ms of pre-roll at interior boundaries. The player discards that pre-roll and schedules each section on the same audio clock. Only a few seconds of decoded music are needed at a time.
+The packer splits each recording into independently decodable Ogg streams of about half a second. It copies the Opus packets and includes 80 ms of pre-roll at each interior boundary. The decoder skips the first 75 ms of that pre-roll and the mixer uses the remaining 5 ms to crossfade between sections. Both speakers share the same decoded audio and clock. Only a few seconds of decoded music are needed at a time.
 
 ## Checks
 
@@ -72,7 +74,7 @@ CHOPPER_SCENARIO=delay sh zeus2/build.sh
 python3 zeus2/check.py integration
 ```
 
-The audio check decodes every radio clip and music section in the player. It measures speech, closing static, silence and the speech-off cue from the receiver output. Integration compares the same inputs at 30, 60 and 120 FPS, then tests a slow renderer with a separate presentation rank. Reports, logs and screenshots go to `build-zeus2/`.
+The audio check decodes every radio clip and music section in the player. It measures speech, closing static, silence and the speech-off cue from the receiver output. It also checks that the virtual speakers produce a centered signal and that the delayed sound arrives 480 samples later and cancels in mono. Integration compares the same inputs at 30, 60 and 120 FPS, then tests a slow renderer with a separate presentation rank. Reports, logs and screenshots go to `build-zeus2/`.
 
 ## License
 

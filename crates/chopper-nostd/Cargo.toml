@@ -1,0 +1,13 @@
+[package]
+name = "chopper-nostd"
+description = "What Chopper's crates take from std, for a build without it (Zeus): the floats' maths, maps, a once-cell"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+hashbrown = { version = "0.15", default-features = false, features = ["default-hasher"] }
+
+[lints]
+workspace = true

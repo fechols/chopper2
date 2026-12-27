@@ -1,0 +1,24 @@
+[package]
+name = "chopper2-game"
+description = "Chopper 2 gameplay, cockpit and island simulation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = ["std"]
+# Without `std`: `nostd`, for a console with no operating system (Zeus).
+std = ["chopper/std", "chopper-world/std", "chopper-audio/std", "chopper2-render/std"]
+nostd = ["dep:chopper-nostd", "chopper/nostd", "chopper-world/nostd", "chopper-audio/nostd", "chopper2-render/nostd"]
+
+[dependencies]
+serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
+chopper = { package = "chopper-sim", path = "../chopper-sim", default-features = false, features = ["host"] }
+chopper-world = { path = "../chopper-world", default-features = false }
+chopper-audio = { path = "../chopper-audio", default-features = false }
+chopper2-render = { path = "../chopper2-render", default-features = false }
+chopper-nostd = { path = "../chopper-nostd", optional = true }
+
+[lints]
+workspace = true

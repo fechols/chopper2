@@ -1,0 +1,13 @@
+The radio's voice
+
+These clips are the radio's messages in parts, spoken by the Piper speech
+synthesizer (https://github.com/OHF-Voice/piper1-gpl) with three voice models
+of rhasspy/piper-voices, each trained by Bryce Beattie
+(https://brycebeattie.com/files/tts/) on recordings in the public domain:
+
+  news/  en_US-kristin-medium  recordings from LibriVox.org, public domain
+  good/  en_US-bryce-medium    Bryce Beattie's own voice, public domain
+  bad/   en_US-norman-medium   recordings from LibriVox.org, public domain
+
+The clips were made by `chopper2 voice-pack` and are under the game's own
+licence. Neither Piper nor a voice model is in this cartridge.

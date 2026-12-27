@@ -1,0 +1,21 @@
+[package]
+name = "chopper-audio"
+description = "Chopper's sound: SID events, weather and procedural turbine and blades, mixed to 48 kHz stereo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = ["std"]
+# Without `std`: `nostd`, for a console with no operating system (Zeus).
+std = ["resid-rs/std"]
+nostd = ["dep:chopper-nostd"]
+
+[dependencies]
+serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
+resid-rs = { version = "1.1", optional = true, default-features = false }
+chopper-nostd = { path = "../chopper-nostd", optional = true }
+
+[lints]
+workspace = true

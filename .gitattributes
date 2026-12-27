@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.opus binary
+*.ktx2 binary
+*.bin binary
+*.rgba binary
+*.glb binary
+*.parts binary
+*.mesh binary

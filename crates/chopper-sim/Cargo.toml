@@ -1,0 +1,26 @@
+[package]
+name = "chopper-sim"
+description = "Chopper's simulation, forked from ../chopper at bd40b64 (MIT): flight, war, AI, combat"
+version.workspace = true
+edition.workspace = true
+license = "MIT AND GPL-3.0-or-later"
+rust-version.workspace = true
+
+[lib]
+name = "chopper"
+path = "src/lib.rs"
+
+[features]
+default = ["host", "std"]
+host = ["dep:chopper-text"]
+# Without `std`: `nostd`, for a console with no operating system (Zeus).
+std = []
+nostd = ["dep:chopper-nostd"]
+
+[dependencies]
+chopper-text = { path = "../chopper-text", optional = true }
+serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
+chopper-nostd = { path = "../chopper-nostd", optional = true }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_arch, values("mos"))'] }

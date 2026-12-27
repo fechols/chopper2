@@ -1,0 +1,73 @@
+# Chopper 2
+
+Fly a helicopter over a living island, carry squads and supplies, and respond to radio calls as control of the island changes. The flight model runs at 120 Hz and the world updates at 60 Hz.
+
+Chopper 2 is a [Zeus 2](https://github.com/fechols/zeus2) Turbo cartridge. Each Turbo rank has its own WASM instance with a private 4 GiB address space. Memory grows on demand and all ranks share the console's physical memory budget. The game adapts to the ranks available, including a single rank.
+
+## Build and play
+
+Use matching Zeus 2 SDK and player builds from [commit b40f0aa](https://github.com/fechols/zeus2/commit/b40f0aa67af80d7e5e5c90eaf038279affab9dcb) or later. The SDK header must provide `WADecodePromise` and the player must implement the corresponding audio calls. Older releases that only decode synchronously cannot play this cartridge.
+
+1. Check out Zeus 2 next to this repository as `../zeus2`. Follow its build instructions and run `cargo build --locked --release -p zeus2 -p zeus-cart` there.
+2. Install Rust with rustup, [WASI SDK 35](https://github.com/WebAssembly/wasi-sdk/releases), Python 3.10 or later, and the Vulkan SDK tools `glslc` and `spirv-val`. Set `WASI_SDK` if you installed it outside the Zeus 2 SDK's default location.
+3. Run the commands below from this directory on Linux or in Git Bash in a Visual Studio developer environment on Windows.
+
+```sh
+rustup toolchain install nightly-2026-11-09 --component rust-src
+sh zeus2/build.sh
+../zeus2/target/release/zeus2 build-zeus2/chopper2.zcart
+```
+
+Set `ZEUS2` to use another SDK checkout or `ZEUS_BIN` to select another directory containing `zeus2` and `zeus-cart`. The build bakes the island, compiles the shaders, packs the cartridge and validates it. The required art, speech, fonts and music are in ordinary Git files. No audio encoder is needed to build the game.
+
+## Controls
+
+| Action | Keyboard | Controller |
+| --- | --- | --- |
+| Fly and bank | W S A D | Left stick |
+| Turn and change altitude | Z C and R F | Right stick |
+| Gun, missile, focus | Space, Shift, Ctrl | RT, RB, LT |
+| Accept, skip, repeat radio message | E, Q, Tab | A, B, X |
+| Cruise hold, autopilot | H, Backspace | Left stick click, Y |
+| Night vision | N | Right stick click |
+| Cockpit map | M | LB + B |
+| Time trial, deck start | T, G | LB + X, LB + Y |
+| Pause and settings | P | Start |
+
+Use the pause menu to change the language, frame rate or radio speech. Settings persist between flights.
+
+## Audio
+
+The score uses **20 stereo recordings** at 48 kHz, encoded as 256 kbps Opus. Each of ten themes has two takes. Flight shuffles the first six themes. Last Stand plays when your side holds less than a quarter of the occupied sites. A win plays Victory followed by Federation. A loss plays Horror. Ending music can finish across the automatic restart.
+
+The radio builds sentences from **1,142 English clips** in 48 kHz mono Opus. See the [speech index](assets/voice/index.txt) for the transcripts. The build checks the index against both the game's vocabulary and the files on disk.
+
+Rank 2 mixes the sound when at least three ranks are available. Otherwise rank 0 handles it. Zeus 2 decodes the music and radio asynchronously on a native thread that the OS schedules independently. Web Audio schedules the clips and lowers the music and effects during speech. The mixer synthesizes the rotor, turbine, weather, island sounds and SID effects as you fly.
+
+The packer splits each recording into independently decodable Ogg streams of about half a second. It copies the Opus packets and includes 80 ms of pre-roll at interior boundaries. The player discards that pre-roll and schedules each section on the same audio clock. Only a few seconds of decoded music are needed at a time.
+
+## Checks
+
+Run the ordinary build first. The headless tests use a Vulkan device and temporary saves. Run timing tests on an idle machine.
+
+```sh
+cargo test --locked --workspace --exclude chopper2 --lib
+python3 zeus2/check.py smoke
+python3 zeus2/check.py ranks
+
+CHOPPER_SCENARIO=audio sh zeus2/build.sh
+python3 zeus2/check.py audio
+
+CHOPPER_SCENARIO=physics sh zeus2/build.sh
+python3 zeus2/check.py physics
+
+CHOPPER_SCENARIO=integration sh zeus2/build.sh
+CHOPPER_SCENARIO=delay sh zeus2/build.sh
+python3 zeus2/check.py integration
+```
+
+The audio check decodes every radio clip and music section in the player. Integration compares the same inputs at 30, 60 and 120 FPS, then tests a slow renderer with a separate presentation rank. Reports, logs and screenshots go to `build-zeus2/`.
+
+## License
+
+See [LICENSE](LICENSE) and [credits and third-party notices](THIRD-PARTY.md).

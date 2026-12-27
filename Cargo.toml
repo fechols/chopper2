@@ -1,0 +1,59 @@
+[package]
+name = "chopper2"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/fechols/chopper2"
+
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["vendor"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+rust-version = "1.95"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+chopper = { package = "chopper-sim", path = "crates/chopper-sim", default-features = false, features = ["host", "nostd"] }
+chopper2-game = { path = "crates/chopper2-game", default-features = false, features = ["nostd"] }
+chopper2-render = { path = "crates/chopper2-render", default-features = false, features = ["nostd"] }
+chopper-audio = { path = "crates/chopper-audio" }
+chopper-world = { path = "crates/chopper-world", default-features = false, features = ["nostd"] }
+chopper-nostd = { path = "crates/chopper-nostd" }
+sues-rapier = { path = "vendor/sues-rapier" }
+serde = { version = "1", features = ["derive"] }
+postcard = { version = "1", default-features = false, features = ["alloc"] }
+bytemuck = "1"
+
+[build-dependencies]
+bytemuck = "1"
+serde = { version = "1", features = ["derive"] }
+postcard = { version = "1", default-features = false, features = ["alloc"] }
+zstd = { version = "0.13", default-features = false }
+chopper = { package = "chopper-sim", path = "crates/chopper-sim", default-features = false, features = ["host", "nostd"] }
+chopper-world = { path = "crates/chopper-world", default-features = false, features = ["nostd"] }
+chopper2-game = { path = "crates/chopper2-game", default-features = false, features = ["nostd"] }
+
+[profile.release.build-override]
+opt-level = 3
+
+[profile.release]
+opt-level = 3
+panic = "abort"
+strip = "debuginfo"
+
+# The SID interpolator relies on wrapping i16 arithmetic in debug builds too.
+[profile.dev.package.resid-rs]
+overflow-checks = false

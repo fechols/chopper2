@@ -1,0 +1,37 @@
+{
+  "version": 3,
+  "id": "zeus.port.chopper2",
+  "title": "Chopper 2",
+  "age": 13,
+  "content": [
+    "violence"
+  ],
+  "entry": "main.wasm",
+  "pipelines": "pipelines.bin",
+  "shaders": [
+    "cast.vert.spv",
+    "flat.vert.spv",
+    "flat.frag.spv",
+    "receiver.vert.spv",
+    "receiver.frag.spv",
+    "drop.vert.spv",
+    "drop.frag.spv",
+    "fxaa.frag.spv",
+    "full.vert.spv",
+    "bicubic.vert.spv",
+    "bicubic.frag.spv",
+    "letters.vert.spv",
+    "letters.frag.spv",
+    "smoke.vert.spv",
+    "smoke.frag.spv"
+  ],
+  "description": "Take the controls over a living island, fly the North Coast time trial or start cold on the carrier.",
+  "turbo": true,
+  "cover": "cover.ktx2",
+  "textures": {
+    "cover.ktx2": {
+      "kind": "rgba",
+      "srgb": true
+    }
+  }
+}

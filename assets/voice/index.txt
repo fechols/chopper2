@@ -1,0 +1,1143 @@
+# file	voice	seconds	words said
+voice/news/0.opus	en_US-kristin-medium	0.59	0.
+voice/news/1.opus	en_US-kristin-medium	0.41	1.
+voice/news/10.opus	en_US-kristin-medium	0.46	10.
+voice/news/11.opus	en_US-kristin-medium	0.51	11.
+voice/news/12.opus	en_US-kristin-medium	0.65	12.
+voice/news/13.opus	en_US-kristin-medium	0.66	13.
+voice/news/14.opus	en_US-kristin-medium	0.73	14.
+voice/news/15.opus	en_US-kristin-medium	1.98	15.
+voice/news/16.opus	en_US-kristin-medium	0.70	16.
+voice/news/17.opus	en_US-kristin-medium	0.79	17.
+voice/news/18.opus	en_US-kristin-medium	0.73	18.
+voice/news/19.opus	en_US-kristin-medium	0.83	19.
+voice/news/2.opus	en_US-kristin-medium	0.39	2.
+voice/news/20.opus	en_US-kristin-medium	0.62	20.
+voice/news/21.opus	en_US-kristin-medium	0.81	21.
+voice/news/22.opus	en_US-kristin-medium	0.86	22.
+voice/news/23.opus	en_US-kristin-medium	0.92	23.
+voice/news/24.opus	en_US-kristin-medium	0.88	24.
+voice/news/25.opus	en_US-kristin-medium	1.12	25.
+voice/news/26.opus	en_US-kristin-medium	0.73	26.
+voice/news/27.opus	en_US-kristin-medium	0.75	27.
+voice/news/28.opus	en_US-kristin-medium	0.79	28.
+voice/news/29.opus	en_US-kristin-medium	0.96	29.
+voice/news/3.opus	en_US-kristin-medium	0.49	3.
+voice/news/30.opus	en_US-kristin-medium	0.48	30.
+voice/news/31.opus	en_US-kristin-medium	0.85	31.
+voice/news/32.opus	en_US-kristin-medium	0.84	32.
+voice/news/33.opus	en_US-kristin-medium	0.96	33.
+voice/news/34.opus	en_US-kristin-medium	0.83	34.
+voice/news/35.opus	en_US-kristin-medium	1.02	35.
+voice/news/36.opus	en_US-kristin-medium	0.71	36.
+voice/news/37.opus	en_US-kristin-medium	0.82	37.
+voice/news/38.opus	en_US-kristin-medium	0.86	38.
+voice/news/39.opus	en_US-kristin-medium	0.92	39.
+voice/news/4.opus	en_US-kristin-medium	0.51	4.
+voice/news/40.opus	en_US-kristin-medium	0.46	40.
+voice/news/41.opus	en_US-kristin-medium	0.89	41.
+voice/news/42.opus	en_US-kristin-medium	0.80	42.
+voice/news/43.opus	en_US-kristin-medium	0.89	43.
+voice/news/44.opus	en_US-kristin-medium	0.83	44.
+voice/news/45.opus	en_US-kristin-medium	0.78	45.
+voice/news/46.opus	en_US-kristin-medium	0.74	46.
+voice/news/47.opus	en_US-kristin-medium	0.71	47.
+voice/news/48.opus	en_US-kristin-medium	0.92	48.
+voice/news/49.opus	en_US-kristin-medium	0.74	49.
+voice/news/5.opus	en_US-kristin-medium	0.44	5.
+voice/news/50.opus	en_US-kristin-medium	1.63	50.
+voice/news/51.opus	en_US-kristin-medium	0.89	51.
+voice/news/52.opus	en_US-kristin-medium	1.11	52.
+voice/news/53.opus	en_US-kristin-medium	0.88	53.
+voice/news/54.opus	en_US-kristin-medium	0.82	54.
+voice/news/55.opus	en_US-kristin-medium	0.92	55.
+voice/news/56.opus	en_US-kristin-medium	0.95	56.
+voice/news/57.opus	en_US-kristin-medium	0.76	57.
+voice/news/58.opus	en_US-kristin-medium	1.66	58.
+voice/news/59.opus	en_US-kristin-medium	0.98	59.
+voice/news/6.opus	en_US-kristin-medium	0.57	6.
+voice/news/60.opus	en_US-kristin-medium	0.55	60.
+voice/news/61.opus	en_US-kristin-medium	0.81	61.
+voice/news/62.opus	en_US-kristin-medium	0.83	62.
+voice/news/63.opus	en_US-kristin-medium	0.90	63.
+voice/news/64.opus	en_US-kristin-medium	0.99	64.
+voice/news/65.opus	en_US-kristin-medium	0.81	65.
+voice/news/66.opus	en_US-kristin-medium	0.89	66.
+voice/news/67.opus	en_US-kristin-medium	0.92	67.
+voice/news/68.opus	en_US-kristin-medium	0.87	68.
+voice/news/69.opus	en_US-kristin-medium	0.86	69.
+voice/news/7.opus	en_US-kristin-medium	0.53	7.
+voice/news/70.opus	en_US-kristin-medium	0.54	70.
+voice/news/71.opus	en_US-kristin-medium	0.82	71.
+voice/news/72.opus	en_US-kristin-medium	0.88	72.
+voice/news/73.opus	en_US-kristin-medium	0.99	73.
+voice/news/74.opus	en_US-kristin-medium	0.93	74.
+voice/news/75.opus	en_US-kristin-medium	1.00	75.
+voice/news/76.opus	en_US-kristin-medium	0.79	76.
+voice/news/77.opus	en_US-kristin-medium	0.85	77.
+voice/news/78.opus	en_US-kristin-medium	0.98	78.
+voice/news/79.opus	en_US-kristin-medium	0.88	79.
+voice/news/8.opus	en_US-kristin-medium	0.42	8.
+voice/news/80.opus	en_US-kristin-medium	0.50	80.
+voice/news/81.opus	en_US-kristin-medium	0.83	81.
+voice/news/82.opus	en_US-kristin-medium	0.83	82.
+voice/news/83.opus	en_US-kristin-medium	0.81	83.
+voice/news/84.opus	en_US-kristin-medium	0.83	84.
+voice/news/85.opus	en_US-kristin-medium	0.89	85.
+voice/news/86.opus	en_US-kristin-medium	0.87	86.
+voice/news/87.opus	en_US-kristin-medium	0.84	87.
+voice/news/88.opus	en_US-kristin-medium	0.81	88.
+voice/news/89.opus	en_US-kristin-medium	0.84	89.
+voice/news/9.opus	en_US-kristin-medium	0.42	9.
+voice/news/90.opus	en_US-kristin-medium	0.55	90.
+voice/news/91.opus	en_US-kristin-medium	0.79	91.
+voice/news/92.opus	en_US-kristin-medium	0.87	92.
+voice/news/93.opus	en_US-kristin-medium	0.99	93.
+voice/news/94.opus	en_US-kristin-medium	0.91	94.
+voice/news/95.opus	en_US-kristin-medium	0.91	95.
+voice/news/96.opus	en_US-kristin-medium	0.98	96.
+voice/news/97.opus	en_US-kristin-medium	0.86	97.
+voice/news/98.opus	en_US-kristin-medium	0.89	98.
+voice/news/99.opus	en_US-kristin-medium	0.90	99.
+voice/news/abandoned.opus	en_US-kristin-medium	0.77	abandoned.
+voice/news/accepted.opus	en_US-kristin-medium	0.68	accepted.
+voice/news/airfield-anvil.opus	en_US-kristin-medium	0.94	airfield anvil.
+voice/news/airfield-bramble.opus	en_US-kristin-medium	1.18	airfield bramble.
+voice/news/airfield-cedar.opus	en_US-kristin-medium	0.97	airfield cedar.
+voice/news/airfield-dune.opus	en_US-kristin-medium	0.98	airfield dune.
+voice/news/airfield-ember.opus	en_US-kristin-medium	1.03	airfield ember.
+voice/news/airfield-falcon.opus	en_US-kristin-medium	1.06	airfield falcon.
+voice/news/airfield-granite.opus	en_US-kristin-medium	1.24	airfield granite.
+voice/news/airfield-holly.opus	en_US-kristin-medium	1.06	airfield holly.
+voice/news/airfield-iron.opus	en_US-kristin-medium	1.11	airfield iron.
+voice/news/airfield-juniper.opus	en_US-kristin-medium	1.07	airfield juniper.
+voice/news/airfield-kestrel.opus	en_US-kristin-medium	1.11	airfield kestrel.
+voice/news/airfield-lantern.opus	en_US-kristin-medium	1.09	airfield lantern.
+voice/news/airfield-marlin.opus	en_US-kristin-medium	1.06	airfield marlin.
+voice/news/airfield-nettle.opus	en_US-kristin-medium	1.04	airfield nettle.
+voice/news/airfield-orchard.opus	en_US-kristin-medium	1.16	airfield orchard.
+voice/news/airfield-pike.opus	en_US-kristin-medium	0.98	airfield pike.
+voice/news/airfield-quarry.opus	en_US-kristin-medium	1.09	airfield quarry.
+voice/news/airfield-raven.opus	en_US-kristin-medium	0.89	airfield raven.
+voice/news/airfield-sparrow.opus	en_US-kristin-medium	1.04	airfield sparrow.
+voice/news/airfield-thistle.opus	en_US-kristin-medium	1.13	airfield thistle.
+voice/news/airfield-umber.opus	en_US-kristin-medium	1.06	airfield umber.
+voice/news/airfield-viper.opus	en_US-kristin-medium	1.11	airfield viper.
+voice/news/airfield-willow.opus	en_US-kristin-medium	0.86	airfield willow.
+voice/news/airfield-xenon.opus	en_US-kristin-medium	1.09	airfield xenon.
+voice/news/airfield-yarrow.opus	en_US-kristin-medium	1.01	airfield yarrow.
+voice/news/airfield-zephyr.opus	en_US-kristin-medium	1.03	airfield zephyr.
+voice/news/ammo-dump-anvil.opus	en_US-kristin-medium	1.15	ammo dump anvil.
+voice/news/ammo-dump-bramble.opus	en_US-kristin-medium	1.11	ammo dump bramble.
+voice/news/ammo-dump-cedar.opus	en_US-kristin-medium	1.02	ammo dump cedar.
+voice/news/ammo-dump-dune.opus	en_US-kristin-medium	1.02	ammo dump dune.
+voice/news/ammo-dump-ember.opus	en_US-kristin-medium	1.09	ammo dump ember.
+voice/news/ammo-dump-falcon.opus	en_US-kristin-medium	1.10	ammo dump falcon.
+voice/news/ammo-dump-granite.opus	en_US-kristin-medium	1.20	ammo dump granite.
+voice/news/ammo-dump-holly.opus	en_US-kristin-medium	1.20	ammo dump holly.
+voice/news/ammo-dump-iron.opus	en_US-kristin-medium	1.11	ammo dump iron.
+voice/news/ammo-dump-juniper.opus	en_US-kristin-medium	1.07	ammo dump juniper.
+voice/news/ammo-dump-kestrel.opus	en_US-kristin-medium	1.39	ammo dump kestrel.
+voice/news/ammo-dump-lantern.opus	en_US-kristin-medium	1.32	ammo dump lantern.
+voice/news/ammo-dump-marlin.opus	en_US-kristin-medium	1.23	ammo dump marlin.
+voice/news/ammo-dump-nettle.opus	en_US-kristin-medium	1.10	ammo dump nettle.
+voice/news/ammo-dump-orchard.opus	en_US-kristin-medium	1.29	ammo dump orchard.
+voice/news/ammo-dump-pike.opus	en_US-kristin-medium	1.04	ammo dump pike.
+voice/news/ammo-dump-quarry.opus	en_US-kristin-medium	1.16	ammo dump quarry.
+voice/news/ammo-dump-raven.opus	en_US-kristin-medium	1.25	ammo dump raven.
+voice/news/ammo-dump-sparrow.opus	en_US-kristin-medium	1.23	ammo dump sparrow.
+voice/news/ammo-dump-thistle.opus	en_US-kristin-medium	1.17	ammo dump thistle.
+voice/news/ammo-dump-umber.opus	en_US-kristin-medium	1.24	ammo dump umber.
+voice/news/ammo-dump-viper.opus	en_US-kristin-medium	1.13	ammo dump viper.
+voice/news/ammo-dump-willow.opus	en_US-kristin-medium	1.08	ammo dump willow.
+voice/news/ammo-dump-xenon.opus	en_US-kristin-medium	1.29	ammo dump xenon.
+voice/news/ammo-dump-yarrow.opus	en_US-kristin-medium	1.27	ammo dump yarrow.
+voice/news/ammo-dump-zephyr.opus	en_US-kristin-medium	1.13	ammo dump zephyr.
+voice/news/ammunition-aboard.opus	en_US-kristin-medium	1.10	ammunition aboard.
+voice/news/ammunition-down.opus	en_US-kristin-medium	1.12	ammunition down.
+voice/news/ammunition-to.opus	en_US-kristin-medium	1.05	ammunition to.
+voice/news/barracks-anvil.opus	en_US-kristin-medium	0.92	barracks anvil.
+voice/news/barracks-bramble.opus	en_US-kristin-medium	1.06	barracks bramble.
+voice/news/barracks-cedar.opus	en_US-kristin-medium	0.78	barracks cedar.
+voice/news/barracks-dune.opus	en_US-kristin-medium	0.87	barracks dune.
+voice/news/barracks-ember.opus	en_US-kristin-medium	0.82	barracks ember.
+voice/news/barracks-falcon.opus	en_US-kristin-medium	0.94	barracks falcon.
+voice/news/barracks-granite.opus	en_US-kristin-medium	0.92	barracks granite.
+voice/news/barracks-holly.opus	en_US-kristin-medium	0.96	barracks holly.
+voice/news/barracks-iron.opus	en_US-kristin-medium	0.98	barracks iron.
+voice/news/barracks-juniper.opus	en_US-kristin-medium	0.91	barracks juniper.
+voice/news/barracks-kestrel.opus	en_US-kristin-medium	1.10	barracks kestrel.
+voice/news/barracks-lantern.opus	en_US-kristin-medium	0.95	barracks lantern.
+voice/news/barracks-marlin.opus	en_US-kristin-medium	0.95	barracks marlin.
+voice/news/barracks-nettle.opus	en_US-kristin-medium	0.93	barracks nettle.
+voice/news/barracks-orchard.opus	en_US-kristin-medium	1.09	barracks orchard.
+voice/news/barracks-pike.opus	en_US-kristin-medium	0.79	barracks pike.
+voice/news/barracks-quarry.opus	en_US-kristin-medium	0.83	barracks quarry.
+voice/news/barracks-raven.opus	en_US-kristin-medium	0.86	barracks raven.
+voice/news/barracks-sparrow.opus	en_US-kristin-medium	1.05	barracks sparrow.
+voice/news/barracks-thistle.opus	en_US-kristin-medium	1.05	barracks thistle.
+voice/news/barracks-umber.opus	en_US-kristin-medium	0.88	barracks umber.
+voice/news/barracks-viper.opus	en_US-kristin-medium	0.98	barracks viper.
+voice/news/barracks-willow.opus	en_US-kristin-medium	0.89	barracks willow.
+voice/news/barracks-xenon.opus	en_US-kristin-medium	0.96	barracks xenon.
+voice/news/barracks-yarrow.opus	en_US-kristin-medium	1.07	barracks yarrow.
+voice/news/barracks-zephyr.opus	en_US-kristin-medium	0.88	barracks zephyr.
+voice/news/break-the-bunkers-at.opus	en_US-kristin-medium	1.06	break the bunkers at.
+voice/news/called-off.opus	en_US-kristin-medium	0.58	called off.
+voice/news/clear.opus	en_US-kristin-medium	0.49	clear.
+voice/news/clear-skies-from-the-east.opus	en_US-kristin-medium	1.88	clear skies from the east.
+voice/news/clear-skies-from-the-east-here-now.opus	en_US-kristin-medium	3.15	clear skies from the east, here now.
+voice/news/clear-skies-from-the-north.opus	en_US-kristin-medium	1.55	clear skies from the north.
+voice/news/clear-skies-from-the-north-here-now.opus	en_US-kristin-medium	2.38	clear skies from the north, here now.
+voice/news/clear-skies-from-the-north-east.opus	en_US-kristin-medium	2.10	clear skies from the north-east.
+voice/news/clear-skies-from-the-north-east-here-now.opus	en_US-kristin-medium	3.34	clear skies from the north-east, here now.
+voice/news/clear-skies-from-the-north-west.opus	en_US-kristin-medium	2.06	clear skies from the north-west.
+voice/news/clear-skies-from-the-north-west-here-now.opus	en_US-kristin-medium	3.05	clear skies from the north-west, here now.
+voice/news/clear-skies-from-the-south.opus	en_US-kristin-medium	1.67	clear skies from the south.
+voice/news/clear-skies-from-the-south-here-now.opus	en_US-kristin-medium	2.23	clear skies from the south, here now.
+voice/news/clear-skies-from-the-south-east.opus	en_US-kristin-medium	2.19	clear skies from the south-east.
+voice/news/clear-skies-from-the-south-east-here-now.opus	en_US-kristin-medium	2.75	clear skies from the south-east, here now.
+voice/news/clear-skies-from-the-south-west.opus	en_US-kristin-medium	2.25	clear skies from the south-west.
+voice/news/clear-skies-from-the-south-west-here-now.opus	en_US-kristin-medium	3.50	clear skies from the south-west, here now.
+voice/news/clear-skies-from-the-west.opus	en_US-kristin-medium	1.93	clear skies from the west.
+voice/news/clear-skies-from-the-west-here-now.opus	en_US-kristin-medium	3.02	clear skies from the west, here now.
+voice/news/cloud-from-the-east.opus	en_US-kristin-medium	1.11	cloud from the east.
+voice/news/cloud-from-the-east-here-now.opus	en_US-kristin-medium	2.60	cloud from the east, here now.
+voice/news/cloud-from-the-north.opus	en_US-kristin-medium	1.12	cloud from the north.
+voice/news/cloud-from-the-north-here-now.opus	en_US-kristin-medium	2.22	cloud from the north, here now.
+voice/news/cloud-from-the-north-east.opus	en_US-kristin-medium	1.34	cloud from the north-east.
+voice/news/cloud-from-the-north-east-here-now.opus	en_US-kristin-medium	2.63	cloud from the north-east, here now.
+voice/news/cloud-from-the-north-west.opus	en_US-kristin-medium	1.55	cloud from the north-west.
+voice/news/cloud-from-the-north-west-here-now.opus	en_US-kristin-medium	2.43	cloud from the north-west, here now.
+voice/news/cloud-from-the-south.opus	en_US-kristin-medium	0.98	cloud from the south.
+voice/news/cloud-from-the-south-here-now.opus	en_US-kristin-medium	2.52	cloud from the south, here now.
+voice/news/cloud-from-the-south-east.opus	en_US-kristin-medium	1.54	cloud from the south-east.
+voice/news/cloud-from-the-south-east-here-now.opus	en_US-kristin-medium	2.62	cloud from the south-east, here now.
+voice/news/cloud-from-the-south-west.opus	en_US-kristin-medium	1.67	cloud from the south-west.
+voice/news/cloud-from-the-south-west-here-now.opus	en_US-kristin-medium	2.81	cloud from the south-west, here now.
+voice/news/cloud-from-the-west.opus	en_US-kristin-medium	1.43	cloud from the west.
+voice/news/cloud-from-the-west-here-now.opus	en_US-kristin-medium	2.48	cloud from the west, here now.
+voice/news/computer-rotor-at-speed-all-systems-go.opus	en_US-kristin-medium	3.11	computer, rotor at speed, all systems go.
+voice/news/defend.opus	en_US-kristin-medium	0.66	defend.
+voice/news/depot-anvil.opus	en_US-kristin-medium	0.91	depot anvil.
+voice/news/depot-bramble.opus	en_US-kristin-medium	0.97	depot bramble.
+voice/news/depot-cedar.opus	en_US-kristin-medium	0.83	depot cedar.
+voice/news/depot-dune.opus	en_US-kristin-medium	0.91	depot dune.
+voice/news/depot-ember.opus	en_US-kristin-medium	0.77	depot ember.
+voice/news/depot-falcon.opus	en_US-kristin-medium	0.88	depot falcon.
+voice/news/depot-granite.opus	en_US-kristin-medium	0.88	depot granite.
+voice/news/depot-holly.opus	en_US-kristin-medium	0.92	depot holly.
+voice/news/depot-iron.opus	en_US-kristin-medium	0.86	depot iron.
+voice/news/depot-juniper.opus	en_US-kristin-medium	0.93	depot juniper.
+voice/news/depot-kestrel.opus	en_US-kristin-medium	0.92	depot kestrel.
+voice/news/depot-lantern.opus	en_US-kristin-medium	0.90	depot lantern.
+voice/news/depot-marlin.opus	en_US-kristin-medium	0.89	depot marlin.
+voice/news/depot-nettle.opus	en_US-kristin-medium	0.81	depot nettle.
+voice/news/depot-orchard.opus	en_US-kristin-medium	0.94	depot orchard.
+voice/news/depot-pike.opus	en_US-kristin-medium	0.83	depot pike.
+voice/news/depot-quarry.opus	en_US-kristin-medium	0.81	depot quarry.
+voice/news/depot-raven.opus	en_US-kristin-medium	1.09	depot raven.
+voice/news/depot-sparrow.opus	en_US-kristin-medium	1.06	depot sparrow.
+voice/news/depot-thistle.opus	en_US-kristin-medium	0.93	depot thistle.
+voice/news/depot-umber.opus	en_US-kristin-medium	0.86	depot umber.
+voice/news/depot-viper.opus	en_US-kristin-medium	0.92	depot viper.
+voice/news/depot-willow.opus	en_US-kristin-medium	0.76	depot willow.
+voice/news/depot-xenon.opus	en_US-kristin-medium	0.88	depot xenon.
+voice/news/depot-yarrow.opus	en_US-kristin-medium	0.86	depot yarrow.
+voice/news/depot-zephyr.opus	en_US-kristin-medium	0.88	depot zephyr.
+voice/news/done-without-us.opus	en_US-kristin-medium	0.83	done without us.
+voice/news/dustoff-at.opus	en_US-kristin-medium	0.91	dustoff at.
+voice/news/eyes-out.opus	en_US-kristin-medium	0.64	eyes out.
+voice/news/factory-anvil.opus	en_US-kristin-medium	0.93	factory anvil.
+voice/news/factory-bramble.opus	en_US-kristin-medium	0.99	factory bramble.
+voice/news/factory-cedar.opus	en_US-kristin-medium	0.94	factory cedar.
+voice/news/factory-dune.opus	en_US-kristin-medium	0.91	factory dune.
+voice/news/factory-ember.opus	en_US-kristin-medium	0.86	factory ember.
+voice/news/factory-falcon.opus	en_US-kristin-medium	0.98	factory falcon.
+voice/news/factory-granite.opus	en_US-kristin-medium	1.03	factory granite.
+voice/news/factory-holly.opus	en_US-kristin-medium	1.03	factory holly.
+voice/news/factory-iron.opus	en_US-kristin-medium	1.03	factory iron.
+voice/news/factory-juniper.opus	en_US-kristin-medium	1.00	factory juniper.
+voice/news/factory-kestrel.opus	en_US-kristin-medium	1.02	factory kestrel.
+voice/news/factory-lantern.opus	en_US-kristin-medium	0.95	factory lantern.
+voice/news/factory-marlin.opus	en_US-kristin-medium	0.94	factory marlin.
+voice/news/factory-nettle.opus	en_US-kristin-medium	0.84	factory nettle.
+voice/news/factory-orchard.opus	en_US-kristin-medium	1.06	factory orchard.
+voice/news/factory-pike.opus	en_US-kristin-medium	0.92	factory pike.
+voice/news/factory-quarry.opus	en_US-kristin-medium	0.96	factory quarry.
+voice/news/factory-raven.opus	en_US-kristin-medium	0.93	factory raven.
+voice/news/factory-sparrow.opus	en_US-kristin-medium	1.05	factory sparrow.
+voice/news/factory-thistle.opus	en_US-kristin-medium	0.93	factory thistle.
+voice/news/factory-umber.opus	en_US-kristin-medium	0.92	factory umber.
+voice/news/factory-viper.opus	en_US-kristin-medium	0.98	factory viper.
+voice/news/factory-willow.opus	en_US-kristin-medium	0.87	factory willow.
+voice/news/factory-xenon.opus	en_US-kristin-medium	0.94	factory xenon.
+voice/news/factory-yarrow.opus	en_US-kristin-medium	1.01	factory yarrow.
+voice/news/factory-zephyr.opus	en_US-kristin-medium	0.83	factory zephyr.
+voice/news/fly-ammunition-to.opus	en_US-kristin-medium	1.49	fly ammunition to.
+voice/news/fly-squads-to.opus	en_US-kristin-medium	1.44	fly squads to.
+voice/news/fly-supply-to.opus	en_US-kristin-medium	1.21	fly supply to.
+voice/news/fly-wounded-to.opus	en_US-kristin-medium	1.27	fly wounded to.
+voice/news/here-in-1-min.opus	en_US-kristin-medium	1.14	here in 1 minute.
+voice/news/here-in-10-min.opus	en_US-kristin-medium	1.11	here in 10 minutes.
+voice/news/here-in-11-min.opus	en_US-kristin-medium	1.33	here in 11 minutes.
+voice/news/here-in-12-min.opus	en_US-kristin-medium	1.36	here in 12 minutes.
+voice/news/here-in-13-min.opus	en_US-kristin-medium	1.59	here in 13 minutes.
+voice/news/here-in-14-min.opus	en_US-kristin-medium	1.58	here in 14 minutes.
+voice/news/here-in-15-min.opus	en_US-kristin-medium	1.52	here in 15 minutes.
+voice/news/here-in-16-min.opus	en_US-kristin-medium	1.36	here in 16 minutes.
+voice/news/here-in-17-min.opus	en_US-kristin-medium	1.76	here in 17 minutes.
+voice/news/here-in-18-min.opus	en_US-kristin-medium	1.59	here in 18 minutes.
+voice/news/here-in-19-min.opus	en_US-kristin-medium	1.53	here in 19 minutes.
+voice/news/here-in-2-min.opus	en_US-kristin-medium	1.06	here in 2 minutes.
+voice/news/here-in-20-min.opus	en_US-kristin-medium	1.14	here in 20 minutes.
+voice/news/here-in-21-min.opus	en_US-kristin-medium	1.50	here in 21 minutes.
+voice/news/here-in-22-min.opus	en_US-kristin-medium	1.65	here in 22 minutes.
+voice/news/here-in-23-min.opus	en_US-kristin-medium	1.54	here in 23 minutes.
+voice/news/here-in-24-min.opus	en_US-kristin-medium	1.33	here in 24 minutes.
+voice/news/here-in-25-min.opus	en_US-kristin-medium	1.37	here in 25 minutes.
+voice/news/here-in-26-min.opus	en_US-kristin-medium	1.65	here in 26 minutes.
+voice/news/here-in-27-min.opus	en_US-kristin-medium	1.72	here in 27 minutes.
+voice/news/here-in-28-min.opus	en_US-kristin-medium	1.65	here in 28 minutes.
+voice/news/here-in-29-min.opus	en_US-kristin-medium	1.60	here in 29 minutes.
+voice/news/here-in-3-min.opus	en_US-kristin-medium	1.30	here in 3 minutes.
+voice/news/here-in-30-min.opus	en_US-kristin-medium	1.48	here in 30 minutes.
+voice/news/here-in-4-min.opus	en_US-kristin-medium	1.09	here in 4 minutes.
+voice/news/here-in-5-min.opus	en_US-kristin-medium	1.10	here in 5 minutes.
+voice/news/here-in-6-min.opus	en_US-kristin-medium	1.35	here in 6 minutes.
+voice/news/here-in-7-min.opus	en_US-kristin-medium	1.23	here in 7 minutes.
+voice/news/here-in-8-min.opus	en_US-kristin-medium	1.36	here in 8 minutes.
+voice/news/here-in-9-min.opus	en_US-kristin-medium	1.39	here in 9 minutes.
+voice/news/hold.opus	en_US-kristin-medium	0.50	hold.
+voice/news/hospital-anvil.opus	en_US-kristin-medium	1.12	hospital anvil.
+voice/news/hospital-bramble.opus	en_US-kristin-medium	1.29	hospital bramble.
+voice/news/hospital-cedar.opus	en_US-kristin-medium	1.03	hospital cedar.
+voice/news/hospital-dune.opus	en_US-kristin-medium	0.95	hospital dune.
+voice/news/hospital-ember.opus	en_US-kristin-medium	1.01	hospital ember.
+voice/news/hospital-falcon.opus	en_US-kristin-medium	1.07	hospital falcon.
+voice/news/hospital-granite.opus	en_US-kristin-medium	1.02	hospital granite.
+voice/news/hospital-holly.opus	en_US-kristin-medium	1.00	hospital holly.
+voice/news/hospital-iron.opus	en_US-kristin-medium	1.13	hospital iron.
+voice/news/hospital-juniper.opus	en_US-kristin-medium	1.17	hospital juniper.
+voice/news/hospital-kestrel.opus	en_US-kristin-medium	1.29	hospital kestrel.
+voice/news/hospital-lantern.opus	en_US-kristin-medium	1.23	hospital lantern.
+voice/news/hospital-marlin.opus	en_US-kristin-medium	0.93	hospital marlin.
+voice/news/hospital-nettle.opus	en_US-kristin-medium	1.06	hospital nettle.
+voice/news/hospital-orchard.opus	en_US-kristin-medium	1.00	hospital orchard.
+voice/news/hospital-pike.opus	en_US-kristin-medium	1.05	hospital pike.
+voice/news/hospital-quarry.opus	en_US-kristin-medium	1.09	hospital quarry.
+voice/news/hospital-raven.opus	en_US-kristin-medium	1.10	hospital raven.
+voice/news/hospital-sparrow.opus	en_US-kristin-medium	1.24	hospital sparrow.
+voice/news/hospital-thistle.opus	en_US-kristin-medium	1.05	hospital thistle.
+voice/news/hospital-umber.opus	en_US-kristin-medium	1.02	hospital umber.
+voice/news/hospital-viper.opus	en_US-kristin-medium	1.11	hospital viper.
+voice/news/hospital-willow.opus	en_US-kristin-medium	1.03	hospital willow.
+voice/news/hospital-xenon.opus	en_US-kristin-medium	1.13	hospital xenon.
+voice/news/hospital-yarrow.opus	en_US-kristin-medium	1.05	hospital yarrow.
+voice/news/hospital-zephyr.opus	en_US-kristin-medium	1.12	hospital zephyr.
+voice/news/hq-anvil.opus	en_US-kristin-medium	1.06	H Q anvil.
+voice/news/hq-bramble.opus	en_US-kristin-medium	1.13	H Q bramble.
+voice/news/hq-cedar.opus	en_US-kristin-medium	1.07	H Q cedar.
+voice/news/hq-dune.opus	en_US-kristin-medium	1.23	H Q dune.
+voice/news/hq-ember.opus	en_US-kristin-medium	0.86	H Q ember.
+voice/news/hq-falcon.opus	en_US-kristin-medium	1.17	H Q falcon.
+voice/news/hq-granite.opus	en_US-kristin-medium	1.26	H Q granite.
+voice/news/hq-holly.opus	en_US-kristin-medium	1.14	H Q holly.
+voice/news/hq-iron.opus	en_US-kristin-medium	1.17	H Q iron.
+voice/news/hq-juniper.opus	en_US-kristin-medium	1.19	H Q juniper.
+voice/news/hq-kestrel.opus	en_US-kristin-medium	1.14	H Q kestrel.
+voice/news/hq-lantern.opus	en_US-kristin-medium	1.21	H Q lantern.
+voice/news/hq-marlin.opus	en_US-kristin-medium	1.10	H Q marlin.
+voice/news/hq-nettle.opus	en_US-kristin-medium	1.04	H Q nettle.
+voice/news/hq-orchard.opus	en_US-kristin-medium	1.12	H Q orchard.
+voice/news/hq-pike.opus	en_US-kristin-medium	1.17	H Q pike.
+voice/news/hq-quarry.opus	en_US-kristin-medium	1.12	H Q quarry.
+voice/news/hq-raven.opus	en_US-kristin-medium	1.30	H Q raven.
+voice/news/hq-sparrow.opus	en_US-kristin-medium	1.11	H Q sparrow.
+voice/news/hq-thistle.opus	en_US-kristin-medium	1.18	H Q thistle.
+voice/news/hq-umber.opus	en_US-kristin-medium	1.03	H Q umber.
+voice/news/hq-viper.opus	en_US-kristin-medium	1.06	H Q viper.
+voice/news/hq-willow.opus	en_US-kristin-medium	0.99	H Q willow.
+voice/news/hq-xenon.opus	en_US-kristin-medium	1.00	H Q xenon.
+voice/news/hq-yarrow.opus	en_US-kristin-medium	1.08	H Q yarrow.
+voice/news/hq-zephyr.opus	en_US-kristin-medium	1.00	H Q zephyr.
+voice/news/in-a-storm.opus	en_US-kristin-medium	0.84	in a storm.
+voice/news/in-rain.opus	en_US-kristin-medium	0.68	in rain.
+voice/news/in-snow.opus	en_US-kristin-medium	0.76	in snow.
+voice/news/kills-rated-combat.opus	en_US-kristin-medium	1.39	kills. rated combat.
+voice/news/kills-rated-explore.opus	en_US-kristin-medium	1.28	kills. rated explore.
+voice/news/kills-rated-flight-school.opus	en_US-kristin-medium	1.59	kills. rated flight school.
+voice/news/kills-rated-rescue.opus	en_US-kristin-medium	1.37	kills. rated rescue.
+voice/news/land-squads-at.opus	en_US-kristin-medium	1.07	land squads at.
+voice/news/land-the-squads-at.opus	en_US-kristin-medium	1.09	land the squads at.
+voice/news/lifeline-to.opus	en_US-kristin-medium	1.07	lifeline to.
+voice/news/lift-the-wounded-at.opus	en_US-kristin-medium	1.20	lift the wounded at.
+voice/news/lift-the-wounded-from.opus	en_US-kristin-medium	1.29	lift the wounded from.
+voice/news/lightning-hit-one-of-ours.opus	en_US-kristin-medium	1.61	lightning hit one of ours.
+voice/news/lightning-hit-one-of-theirs.opus	en_US-kristin-medium	1.65	lightning hit one of theirs.
+voice/news/load-ammunition-at.opus	en_US-kristin-medium	1.16	load ammunition at.
+voice/news/load-squads-at.opus	en_US-kristin-medium	0.97	load squads at.
+voice/news/load-supply-at.opus	en_US-kristin-medium	1.16	load supply at.
+voice/news/load-wounded-at.opus	en_US-kristin-medium	1.13	load wounded at.
+voice/news/minutes.opus	en_US-kristin-medium	0.51	minutes.
+voice/news/mission.opus	en_US-kristin-medium	0.62	mission.
+voice/news/missions-done.opus	en_US-kristin-medium	0.91	missions done.
+voice/news/next.opus	en_US-kristin-medium	0.56	next.
+voice/news/nothing-to-do-here.opus	en_US-kristin-medium	1.09	nothing to do here.
+voice/news/nothing-to-load-here.opus	en_US-kristin-medium	1.24	nothing to load here.
+voice/news/of.opus	en_US-kristin-medium	1.02	of.
+voice/news/our-forces-gather.opus	en_US-kristin-medium	1.18	our forces gather.
+voice/news/pick-up-squads-at.opus	en_US-kristin-medium	1.05	pick up squads at.
+voice/news/port-anvil.opus	en_US-kristin-medium	0.84	port anvil.
+voice/news/port-bramble.opus	en_US-kristin-medium	0.91	port bramble.
+voice/news/port-cedar.opus	en_US-kristin-medium	0.73	port cedar.
+voice/news/port-dune.opus	en_US-kristin-medium	0.81	port dune.
+voice/news/port-ember.opus	en_US-kristin-medium	0.80	port ember.
+voice/news/port-falcon.opus	en_US-kristin-medium	0.83	port falcon.
+voice/news/port-granite.opus	en_US-kristin-medium	0.83	port granite.
+voice/news/port-holly.opus	en_US-kristin-medium	0.81	port holly.
+voice/news/port-iron.opus	en_US-kristin-medium	0.77	port iron.
+voice/news/port-juniper.opus	en_US-kristin-medium	0.85	port juniper.
+voice/news/port-kestrel.opus	en_US-kristin-medium	0.92	port kestrel.
+voice/news/port-lantern.opus	en_US-kristin-medium	0.85	port lantern.
+voice/news/port-marlin.opus	en_US-kristin-medium	0.80	port marlin.
+voice/news/port-nettle.opus	en_US-kristin-medium	0.79	port nettle.
+voice/news/port-orchard.opus	en_US-kristin-medium	0.97	port orchard.
+voice/news/port-pike.opus	en_US-kristin-medium	0.85	port pike.
+voice/news/port-quarry.opus	en_US-kristin-medium	0.86	port quarry.
+voice/news/port-raven.opus	en_US-kristin-medium	0.74	port raven.
+voice/news/port-sparrow.opus	en_US-kristin-medium	1.01	port sparrow.
+voice/news/port-thistle.opus	en_US-kristin-medium	0.86	port thistle.
+voice/news/port-umber.opus	en_US-kristin-medium	0.74	port umber.
+voice/news/port-viper.opus	en_US-kristin-medium	0.84	port viper.
+voice/news/port-willow.opus	en_US-kristin-medium	0.87	port willow.
+voice/news/port-xenon.opus	en_US-kristin-medium	0.97	port xenon.
+voice/news/port-yarrow.opus	en_US-kristin-medium	0.85	port yarrow.
+voice/news/port-zephyr.opus	en_US-kristin-medium	0.83	port zephyr.
+voice/news/radar-anvil.opus	en_US-kristin-medium	0.93	radar anvil.
+voice/news/radar-bramble.opus	en_US-kristin-medium	1.08	radar bramble.
+voice/news/radar-cedar.opus	en_US-kristin-medium	0.95	radar cedar.
+voice/news/radar-dune.opus	en_US-kristin-medium	0.98	radar dune.
+voice/news/radar-ember.opus	en_US-kristin-medium	0.87	radar ember.
+voice/news/radar-falcon.opus	en_US-kristin-medium	0.92	radar falcon.
+voice/news/radar-granite.opus	en_US-kristin-medium	1.15	radar granite.
+voice/news/radar-holly.opus	en_US-kristin-medium	1.08	radar holly.
+voice/news/radar-iron.opus	en_US-kristin-medium	0.96	radar iron.
+voice/news/radar-juniper.opus	en_US-kristin-medium	1.05	radar juniper.
+voice/news/radar-kestrel.opus	en_US-kristin-medium	1.08	radar kestrel.
+voice/news/radar-lantern.opus	en_US-kristin-medium	1.01	radar lantern.
+voice/news/radar-marlin.opus	en_US-kristin-medium	1.03	radar marlin.
+voice/news/radar-nettle.opus	en_US-kristin-medium	0.93	radar nettle.
+voice/news/radar-orchard.opus	en_US-kristin-medium	1.01	radar orchard.
+voice/news/radar-pike.opus	en_US-kristin-medium	0.97	radar pike.
+voice/news/radar-quarry.opus	en_US-kristin-medium	1.07	radar quarry.
+voice/news/radar-raven.opus	en_US-kristin-medium	0.93	radar raven.
+voice/news/radar-sparrow.opus	en_US-kristin-medium	1.10	radar sparrow.
+voice/news/radar-thistle.opus	en_US-kristin-medium	1.02	radar thistle.
+voice/news/radar-umber.opus	en_US-kristin-medium	0.96	radar umber.
+voice/news/radar-viper.opus	en_US-kristin-medium	0.90	radar viper.
+voice/news/radar-willow.opus	en_US-kristin-medium	0.90	radar willow.
+voice/news/radar-xenon.opus	en_US-kristin-medium	0.99	radar xenon.
+voice/news/radar-yarrow.opus	en_US-kristin-medium	1.04	radar yarrow.
+voice/news/radar-zephyr.opus	en_US-kristin-medium	1.04	radar zephyr.
+voice/news/rain-from-the-east.opus	en_US-kristin-medium	1.31	rain from the east.
+voice/news/rain-from-the-east-here-now.opus	en_US-kristin-medium	2.76	rain from the east, here now.
+voice/news/rain-from-the-north.opus	en_US-kristin-medium	1.05	rain from the north.
+voice/news/rain-from-the-north-here-now.opus	en_US-kristin-medium	2.19	rain from the north, here now.
+voice/news/rain-from-the-north-east.opus	en_US-kristin-medium	1.61	rain from the north-east.
+voice/news/rain-from-the-north-east-here-now.opus	en_US-kristin-medium	2.83	rain from the north-east, here now.
+voice/news/rain-from-the-north-west.opus	en_US-kristin-medium	1.73	rain from the north-west.
+voice/news/rain-from-the-north-west-here-now.opus	en_US-kristin-medium	2.80	rain from the north-west, here now.
+voice/news/rain-from-the-south.opus	en_US-kristin-medium	1.26	rain from the south.
+voice/news/rain-from-the-south-here-now.opus	en_US-kristin-medium	2.41	rain from the south, here now.
+voice/news/rain-from-the-south-east.opus	en_US-kristin-medium	1.59	rain from the south-east.
+voice/news/rain-from-the-south-east-here-now.opus	en_US-kristin-medium	2.77	rain from the south-east, here now.
+voice/news/rain-from-the-south-west.opus	en_US-kristin-medium	1.55	rain from the south-west.
+voice/news/rain-from-the-south-west-here-now.opus	en_US-kristin-medium	2.89	rain from the south-west, here now.
+voice/news/rain-from-the-west.opus	en_US-kristin-medium	1.29	rain from the west.
+voice/news/rain-from-the-west-here-now.opus	en_US-kristin-medium	2.51	rain from the west, here now.
+voice/news/retake.opus	en_US-kristin-medium	0.61	retake.
+voice/news/ship-in-at.opus	en_US-kristin-medium	0.71	ship in at.
+voice/news/silence-the-guns-at.opus	en_US-kristin-medium	1.18	silence the guns at.
+voice/news/sink-the-ship-bound-for.opus	en_US-kristin-medium	1.45	sink the ship bound for.
+voice/news/sink-the-ship-for.opus	en_US-kristin-medium	1.03	sink the ship for.
+voice/news/snow-from-the-east.opus	en_US-kristin-medium	1.40	snow from the east.
+voice/news/snow-from-the-east-here-now.opus	en_US-kristin-medium	2.61	snow from the east, here now.
+voice/news/snow-from-the-north.opus	en_US-kristin-medium	1.24	snow from the north.
+voice/news/snow-from-the-north-here-now.opus	en_US-kristin-medium	2.36	snow from the north, here now.
+voice/news/snow-from-the-north-east.opus	en_US-kristin-medium	1.60	snow from the north-east.
+voice/news/snow-from-the-north-east-here-now.opus	en_US-kristin-medium	2.75	snow from the north-east, here now.
+voice/news/snow-from-the-north-west.opus	en_US-kristin-medium	1.67	snow from the north-west.
+voice/news/snow-from-the-north-west-here-now.opus	en_US-kristin-medium	2.78	snow from the north-west, here now.
+voice/news/snow-from-the-south.opus	en_US-kristin-medium	1.34	snow from the south.
+voice/news/snow-from-the-south-here-now.opus	en_US-kristin-medium	2.30	snow from the south, here now.
+voice/news/snow-from-the-south-east.opus	en_US-kristin-medium	1.59	snow from the south-east.
+voice/news/snow-from-the-south-east-here-now.opus	en_US-kristin-medium	3.05	snow from the south-east, here now.
+voice/news/snow-from-the-south-west.opus	en_US-kristin-medium	1.74	snow from the south-west.
+voice/news/snow-from-the-south-west-here-now.opus	en_US-kristin-medium	2.84	snow from the south-west, here now.
+voice/news/snow-from-the-west.opus	en_US-kristin-medium	1.34	snow from the west.
+voice/news/snow-from-the-west-here-now.opus	en_US-kristin-medium	2.65	snow from the west, here now.
+voice/news/squads-aboard.opus	en_US-kristin-medium	0.89	squads aboard.
+voice/news/squads-down.opus	en_US-kristin-medium	1.00	squads down.
+voice/news/squads-to.opus	en_US-kristin-medium	0.84	squads to.
+voice/news/stop-the-convoy-bound-for.opus	en_US-kristin-medium	1.67	stop the convoy bound for.
+voice/news/stop-the-convoy-for.opus	en_US-kristin-medium	1.32	stop the convoy for.
+voice/news/stories.opus	en_US-kristin-medium	0.79	stories.
+voice/news/supply-aboard.opus	en_US-kristin-medium	0.87	supply aboard.
+voice/news/supply-down.opus	en_US-kristin-medium	0.93	supply down.
+voice/news/supply-to.opus	en_US-kristin-medium	0.80	supply to.
+voice/news/support-the-attack-on.opus	en_US-kristin-medium	1.27	support the attack on.
+voice/news/take.opus	en_US-kristin-medium	0.43	take.
+voice/news/the-assault-is-on.opus	en_US-kristin-medium	1.06	the assault is on.
+voice/news/the-attack-is-called-off.opus	en_US-kristin-medium	1.20	the attack is called off.
+voice/news/the-column-is-moving.opus	en_US-kristin-medium	1.36	the column is moving.
+voice/news/the-road-to.opus	en_US-kristin-medium	0.86	the road to.
+voice/news/the-siege-of.opus	en_US-kristin-medium	0.79	the siege of.
+voice/news/they-are-falling-back.opus	en_US-kristin-medium	1.20	they are falling back.
+voice/news/uh-1x-a-new-war-begins.opus	en_US-kristin-medium	2.77	U H one X, a new war begins.
+voice/news/uh-1x-the-war-is-on.opus	en_US-kristin-medium	2.69	U H one X, the war is on.
+voice/news/under-attack.opus	en_US-kristin-medium	0.85	under attack.
+voice/news/village-anvil.opus	en_US-kristin-medium	1.10	village anvil.
+voice/news/village-bramble.opus	en_US-kristin-medium	1.05	village bramble.
+voice/news/village-cedar.opus	en_US-kristin-medium	0.91	village cedar.
+voice/news/village-dune.opus	en_US-kristin-medium	0.97	village dune.
+voice/news/village-ember.opus	en_US-kristin-medium	0.77	village ember.
+voice/news/village-falcon.opus	en_US-kristin-medium	0.94	village falcon.
+voice/news/village-granite.opus	en_US-kristin-medium	1.02	village granite.
+voice/news/village-holly.opus	en_US-kristin-medium	0.92	village holly.
+voice/news/village-iron.opus	en_US-kristin-medium	0.91	village iron.
+voice/news/village-juniper.opus	en_US-kristin-medium	1.06	village juniper.
+voice/news/village-kestrel.opus	en_US-kristin-medium	1.03	village kestrel.
+voice/news/village-lantern.opus	en_US-kristin-medium	0.97	village lantern.
+voice/news/village-marlin.opus	en_US-kristin-medium	0.98	village marlin.
+voice/news/village-nettle.opus	en_US-kristin-medium	0.91	village nettle.
+voice/news/village-orchard.opus	en_US-kristin-medium	0.97	village orchard.
+voice/news/village-pike.opus	en_US-kristin-medium	0.91	village pike.
+voice/news/village-quarry.opus	en_US-kristin-medium	0.90	village quarry.
+voice/news/village-raven.opus	en_US-kristin-medium	1.04	village raven.
+voice/news/village-sparrow.opus	en_US-kristin-medium	1.10	village sparrow.
+voice/news/village-thistle.opus	en_US-kristin-medium	0.93	village thistle.
+voice/news/village-umber.opus	en_US-kristin-medium	0.91	village umber.
+voice/news/village-viper.opus	en_US-kristin-medium	0.94	village viper.
+voice/news/village-willow.opus	en_US-kristin-medium	0.89	village willow.
+voice/news/village-xenon.opus	en_US-kristin-medium	1.01	village xenon.
+voice/news/village-yarrow.opus	en_US-kristin-medium	0.91	village yarrow.
+voice/news/village-zephyr.opus	en_US-kristin-medium	0.97	village zephyr.
+voice/news/wounded-aboard.opus	en_US-kristin-medium	0.80	wounded aboard.
+voice/news/wounded-down.opus	en_US-kristin-medium	0.91	wounded down.
+voice/news/wounded-to.opus	en_US-kristin-medium	0.96	wounded to.
+voice/good/1985-a-good-year-for-a-super-huey.opus	en_US-bryce-medium	4.28	1985, a good year for a super huey.
+voice/good/airfield-anvil.opus	en_US-bryce-medium	1.12	airfield anvil.
+voice/good/airfield-bramble.opus	en_US-bryce-medium	1.20	airfield bramble.
+voice/good/airfield-cedar.opus	en_US-bryce-medium	1.29	airfield cedar.
+voice/good/airfield-dune.opus	en_US-bryce-medium	1.20	airfield dune.
+voice/good/airfield-ember.opus	en_US-bryce-medium	1.17	airfield ember.
+voice/good/airfield-falcon.opus	en_US-bryce-medium	1.34	airfield falcon.
+voice/good/airfield-granite.opus	en_US-bryce-medium	1.22	airfield granite.
+voice/good/airfield-holly.opus	en_US-bryce-medium	1.10	airfield holly.
+voice/good/airfield-iron.opus	en_US-bryce-medium	1.06	airfield iron.
+voice/good/airfield-juniper.opus	en_US-bryce-medium	1.30	airfield juniper.
+voice/good/airfield-kestrel.opus	en_US-bryce-medium	1.23	airfield kestrel.
+voice/good/airfield-lantern.opus	en_US-bryce-medium	1.30	airfield lantern.
+voice/good/airfield-marlin.opus	en_US-bryce-medium	1.18	airfield marlin.
+voice/good/airfield-nettle.opus	en_US-bryce-medium	1.17	airfield nettle.
+voice/good/airfield-orchard.opus	en_US-bryce-medium	1.27	airfield orchard.
+voice/good/airfield-pike.opus	en_US-bryce-medium	0.99	airfield pike.
+voice/good/airfield-quarry.opus	en_US-bryce-medium	1.12	airfield quarry.
+voice/good/airfield-raven.opus	en_US-bryce-medium	1.28	airfield raven.
+voice/good/airfield-sparrow.opus	en_US-bryce-medium	1.32	airfield sparrow.
+voice/good/airfield-thistle.opus	en_US-bryce-medium	1.23	airfield thistle.
+voice/good/airfield-umber.opus	en_US-bryce-medium	1.17	airfield umber.
+voice/good/airfield-viper.opus	en_US-bryce-medium	1.21	airfield viper.
+voice/good/airfield-willow.opus	en_US-bryce-medium	1.24	airfield willow.
+voice/good/airfield-xenon.opus	en_US-bryce-medium	1.23	airfield xenon.
+voice/good/airfield-yarrow.opus	en_US-bryce-medium	1.16	airfield yarrow.
+voice/good/airfield-zephyr.opus	en_US-bryce-medium	1.31	airfield zephyr.
+voice/good/ammo-dump-anvil.opus	en_US-bryce-medium	1.23	ammo dump anvil.
+voice/good/ammo-dump-bramble.opus	en_US-bryce-medium	1.38	ammo dump bramble.
+voice/good/ammo-dump-cedar.opus	en_US-bryce-medium	1.47	ammo dump cedar.
+voice/good/ammo-dump-dune.opus	en_US-bryce-medium	1.52	ammo dump dune.
+voice/good/ammo-dump-ember.opus	en_US-bryce-medium	1.29	ammo dump ember.
+voice/good/ammo-dump-falcon.opus	en_US-bryce-medium	1.49	ammo dump falcon.
+voice/good/ammo-dump-granite.opus	en_US-bryce-medium	1.51	ammo dump granite.
+voice/good/ammo-dump-holly.opus	en_US-bryce-medium	1.45	ammo dump holly.
+voice/good/ammo-dump-iron.opus	en_US-bryce-medium	1.28	ammo dump iron.
+voice/good/ammo-dump-juniper.opus	en_US-bryce-medium	1.49	ammo dump juniper.
+voice/good/ammo-dump-kestrel.opus	en_US-bryce-medium	1.65	ammo dump kestrel.
+voice/good/ammo-dump-lantern.opus	en_US-bryce-medium	1.50	ammo dump lantern.
+voice/good/ammo-dump-marlin.opus	en_US-bryce-medium	1.36	ammo dump marlin.
+voice/good/ammo-dump-nettle.opus	en_US-bryce-medium	1.34	ammo dump nettle.
+voice/good/ammo-dump-orchard.opus	en_US-bryce-medium	1.55	ammo dump orchard.
+voice/good/ammo-dump-pike.opus	en_US-bryce-medium	1.21	ammo dump pike.
+voice/good/ammo-dump-quarry.opus	en_US-bryce-medium	1.36	ammo dump quarry.
+voice/good/ammo-dump-raven.opus	en_US-bryce-medium	1.56	ammo dump raven.
+voice/good/ammo-dump-sparrow.opus	en_US-bryce-medium	1.51	ammo dump sparrow.
+voice/good/ammo-dump-thistle.opus	en_US-bryce-medium	1.46	ammo dump thistle.
+voice/good/ammo-dump-umber.opus	en_US-bryce-medium	1.26	ammo dump umber.
+voice/good/ammo-dump-viper.opus	en_US-bryce-medium	1.30	ammo dump viper.
+voice/good/ammo-dump-willow.opus	en_US-bryce-medium	1.57	ammo dump willow.
+voice/good/ammo-dump-xenon.opus	en_US-bryce-medium	1.49	ammo dump xenon.
+voice/good/ammo-dump-yarrow.opus	en_US-bryce-medium	1.42	ammo dump yarrow.
+voice/good/ammo-dump-zephyr.opus	en_US-bryce-medium	1.49	ammo dump zephyr.
+voice/good/barracks-anvil.opus	en_US-bryce-medium	0.89	barracks anvil.
+voice/good/barracks-bramble.opus	en_US-bryce-medium	0.97	barracks bramble.
+voice/good/barracks-cedar.opus	en_US-bryce-medium	1.06	barracks cedar.
+voice/good/barracks-dune.opus	en_US-bryce-medium	1.00	barracks dune.
+voice/good/barracks-ember.opus	en_US-bryce-medium	0.95	barracks ember.
+voice/good/barracks-falcon.opus	en_US-bryce-medium	1.10	barracks falcon.
+voice/good/barracks-granite.opus	en_US-bryce-medium	0.97	barracks granite.
+voice/good/barracks-holly.opus	en_US-bryce-medium	0.97	barracks holly.
+voice/good/barracks-iron.opus	en_US-bryce-medium	0.84	barracks iron.
+voice/good/barracks-juniper.opus	en_US-bryce-medium	1.08	barracks juniper.
+voice/good/barracks-kestrel.opus	en_US-bryce-medium	1.18	barracks kestrel.
+voice/good/barracks-lantern.opus	en_US-bryce-medium	1.07	barracks lantern.
+voice/good/barracks-marlin.opus	en_US-bryce-medium	0.91	barracks marlin.
+voice/good/barracks-nettle.opus	en_US-bryce-medium	1.00	barracks nettle.
+voice/good/barracks-orchard.opus	en_US-bryce-medium	1.08	barracks orchard.
+voice/good/barracks-pike.opus	en_US-bryce-medium	0.83	barracks pike.
+voice/good/barracks-quarry.opus	en_US-bryce-medium	0.94	barracks quarry.
+voice/good/barracks-raven.opus	en_US-bryce-medium	1.02	barracks raven.
+voice/good/barracks-sparrow.opus	en_US-bryce-medium	1.11	barracks sparrow.
+voice/good/barracks-thistle.opus	en_US-bryce-medium	1.02	barracks thistle.
+voice/good/barracks-umber.opus	en_US-bryce-medium	0.93	barracks umber.
+voice/good/barracks-viper.opus	en_US-bryce-medium	0.99	barracks viper.
+voice/good/barracks-willow.opus	en_US-bryce-medium	0.99	barracks willow.
+voice/good/barracks-xenon.opus	en_US-bryce-medium	1.09	barracks xenon.
+voice/good/barracks-yarrow.opus	en_US-bryce-medium	0.94	barracks yarrow.
+voice/good/barracks-zephyr.opus	en_US-bryce-medium	1.10	barracks zephyr.
+voice/good/defend.opus	en_US-bryce-medium	0.64	defend.
+voice/good/depot-anvil.opus	en_US-bryce-medium	0.85	depot anvil.
+voice/good/depot-bramble.opus	en_US-bryce-medium	0.93	depot bramble.
+voice/good/depot-cedar.opus	en_US-bryce-medium	0.81	depot cedar.
+voice/good/depot-dune.opus	en_US-bryce-medium	0.81	depot dune.
+voice/good/depot-ember.opus	en_US-bryce-medium	0.90	depot ember.
+voice/good/depot-falcon.opus	en_US-bryce-medium	0.98	depot falcon.
+voice/good/depot-granite.opus	en_US-bryce-medium	0.91	depot granite.
+voice/good/depot-holly.opus	en_US-bryce-medium	0.86	depot holly.
+voice/good/depot-iron.opus	en_US-bryce-medium	0.88	depot iron.
+voice/good/depot-juniper.opus	en_US-bryce-medium	1.03	depot juniper.
+voice/good/depot-kestrel.opus	en_US-bryce-medium	1.02	depot kestrel.
+voice/good/depot-lantern.opus	en_US-bryce-medium	0.97	depot lantern.
+voice/good/depot-marlin.opus	en_US-bryce-medium	0.92	depot marlin.
+voice/good/depot-nettle.opus	en_US-bryce-medium	0.82	depot nettle.
+voice/good/depot-orchard.opus	en_US-bryce-medium	1.05	depot orchard.
+voice/good/depot-pike.opus	en_US-bryce-medium	0.72	depot pike.
+voice/good/depot-quarry.opus	en_US-bryce-medium	0.90	depot quarry.
+voice/good/depot-raven.opus	en_US-bryce-medium	1.08	depot raven.
+voice/good/depot-sparrow.opus	en_US-bryce-medium	0.92	depot sparrow.
+voice/good/depot-thistle.opus	en_US-bryce-medium	0.90	depot thistle.
+voice/good/depot-umber.opus	en_US-bryce-medium	0.87	depot umber.
+voice/good/depot-viper.opus	en_US-bryce-medium	0.92	depot viper.
+voice/good/depot-willow.opus	en_US-bryce-medium	0.92	depot willow.
+voice/good/depot-xenon.opus	en_US-bryce-medium	0.96	depot xenon.
+voice/good/depot-yarrow.opus	en_US-bryce-medium	0.99	depot yarrow.
+voice/good/depot-zephyr.opus	en_US-bryce-medium	0.93	depot zephyr.
+voice/good/dustoff-at.opus	en_US-bryce-medium	0.81	dustoff at.
+voice/good/enemy-lost.opus	en_US-bryce-medium	0.97	enemy lost.
+voice/good/enemy-ship-sunk.opus	en_US-bryce-medium	1.40	enemy ship sunk.
+voice/good/eyes-out.opus	en_US-bryce-medium	0.88	eyes out.
+voice/good/factory-anvil.opus	en_US-bryce-medium	1.00	factory anvil.
+voice/good/factory-bramble.opus	en_US-bryce-medium	1.10	factory bramble.
+voice/good/factory-cedar.opus	en_US-bryce-medium	1.10	factory cedar.
+voice/good/factory-dune.opus	en_US-bryce-medium	1.02	factory dune.
+voice/good/factory-ember.opus	en_US-bryce-medium	1.11	factory ember.
+voice/good/factory-falcon.opus	en_US-bryce-medium	1.13	factory falcon.
+voice/good/factory-granite.opus	en_US-bryce-medium	0.99	factory granite.
+voice/good/factory-holly.opus	en_US-bryce-medium	0.97	factory holly.
+voice/good/factory-iron.opus	en_US-bryce-medium	1.04	factory iron.
+voice/good/factory-juniper.opus	en_US-bryce-medium	1.14	factory juniper.
+voice/good/factory-kestrel.opus	en_US-bryce-medium	1.16	factory kestrel.
+voice/good/factory-lantern.opus	en_US-bryce-medium	1.06	factory lantern.
+voice/good/factory-marlin.opus	en_US-bryce-medium	1.06	factory marlin.
+voice/good/factory-nettle.opus	en_US-bryce-medium	0.89	factory nettle.
+voice/good/factory-orchard.opus	en_US-bryce-medium	1.22	factory orchard.
+voice/good/factory-pike.opus	en_US-bryce-medium	0.95	factory pike.
+voice/good/factory-quarry.opus	en_US-bryce-medium	0.97	factory quarry.
+voice/good/factory-raven.opus	en_US-bryce-medium	1.00	factory raven.
+voice/good/factory-sparrow.opus	en_US-bryce-medium	1.06	factory sparrow.
+voice/good/factory-thistle.opus	en_US-bryce-medium	1.08	factory thistle.
+voice/good/factory-umber.opus	en_US-bryce-medium	0.99	factory umber.
+voice/good/factory-viper.opus	en_US-bryce-medium	1.08	factory viper.
+voice/good/factory-willow.opus	en_US-bryce-medium	1.02	factory willow.
+voice/good/factory-xenon.opus	en_US-bryce-medium	1.16	factory xenon.
+voice/good/factory-yarrow.opus	en_US-bryce-medium	1.08	factory yarrow.
+voice/good/factory-zephyr.opus	en_US-bryce-medium	1.16	factory zephyr.
+voice/good/fly-ammunition-to.opus	en_US-bryce-medium	1.61	fly ammunition to.
+voice/good/fly-squads-to.opus	en_US-bryce-medium	1.36	fly squads to.
+voice/good/fly-supply-to.opus	en_US-bryce-medium	0.99	fly supply to.
+voice/good/fly-wounded-to.opus	en_US-bryce-medium	1.14	fly wounded to.
+voice/good/holds.opus	en_US-bryce-medium	0.49	holds.
+voice/good/hospital-anvil.opus	en_US-bryce-medium	1.06	hospital anvil.
+voice/good/hospital-bramble.opus	en_US-bryce-medium	1.11	hospital bramble.
+voice/good/hospital-cedar.opus	en_US-bryce-medium	1.07	hospital cedar.
+voice/good/hospital-dune.opus	en_US-bryce-medium	1.06	hospital dune.
+voice/good/hospital-ember.opus	en_US-bryce-medium	1.12	hospital ember.
+voice/good/hospital-falcon.opus	en_US-bryce-medium	1.20	hospital falcon.
+voice/good/hospital-granite.opus	en_US-bryce-medium	1.17	hospital granite.
+voice/good/hospital-holly.opus	en_US-bryce-medium	1.05	hospital holly.
+voice/good/hospital-iron.opus	en_US-bryce-medium	1.14	hospital iron.
+voice/good/hospital-juniper.opus	en_US-bryce-medium	1.30	hospital juniper.
+voice/good/hospital-kestrel.opus	en_US-bryce-medium	1.23	hospital kestrel.
+voice/good/hospital-lantern.opus	en_US-bryce-medium	1.17	hospital lantern.
+voice/good/hospital-marlin.opus	en_US-bryce-medium	1.09	hospital marlin.
+voice/good/hospital-nettle.opus	en_US-bryce-medium	1.06	hospital nettle.
+voice/good/hospital-orchard.opus	en_US-bryce-medium	1.21	hospital orchard.
+voice/good/hospital-pike.opus	en_US-bryce-medium	0.99	hospital pike.
+voice/good/hospital-quarry.opus	en_US-bryce-medium	1.14	hospital quarry.
+voice/good/hospital-raven.opus	en_US-bryce-medium	1.34	hospital raven.
+voice/good/hospital-sparrow.opus	en_US-bryce-medium	1.10	hospital sparrow.
+voice/good/hospital-thistle.opus	en_US-bryce-medium	1.13	hospital thistle.
+voice/good/hospital-umber.opus	en_US-bryce-medium	1.08	hospital umber.
+voice/good/hospital-viper.opus	en_US-bryce-medium	1.10	hospital viper.
+voice/good/hospital-willow.opus	en_US-bryce-medium	1.10	hospital willow.
+voice/good/hospital-xenon.opus	en_US-bryce-medium	1.16	hospital xenon.
+voice/good/hospital-yarrow.opus	en_US-bryce-medium	1.29	hospital yarrow.
+voice/good/hospital-zephyr.opus	en_US-bryce-medium	1.20	hospital zephyr.
+voice/good/hq-anvil.opus	en_US-bryce-medium	1.34	H Q anvil.
+voice/good/hq-bramble.opus	en_US-bryce-medium	1.21	H Q bramble.
+voice/good/hq-cedar.opus	en_US-bryce-medium	1.44	H Q cedar.
+voice/good/hq-dune.opus	en_US-bryce-medium	1.21	H Q dune.
+voice/good/hq-ember.opus	en_US-bryce-medium	1.29	H Q ember.
+voice/good/hq-falcon.opus	en_US-bryce-medium	1.41	H Q falcon.
+voice/good/hq-granite.opus	en_US-bryce-medium	1.23	H Q granite.
+voice/good/hq-holly.opus	en_US-bryce-medium	1.21	H Q holly.
+voice/good/hq-iron.opus	en_US-bryce-medium	1.26	H Q iron.
+voice/good/hq-juniper.opus	en_US-bryce-medium	1.49	H Q juniper.
+voice/good/hq-kestrel.opus	en_US-bryce-medium	1.22	H Q kestrel.
+voice/good/hq-lantern.opus	en_US-bryce-medium	1.36	H Q lantern.
+voice/good/hq-marlin.opus	en_US-bryce-medium	1.25	H Q marlin.
+voice/good/hq-nettle.opus	en_US-bryce-medium	1.19	H Q nettle.
+voice/good/hq-orchard.opus	en_US-bryce-medium	1.42	H Q orchard.
+voice/good/hq-pike.opus	en_US-bryce-medium	1.20	H Q pike.
+voice/good/hq-quarry.opus	en_US-bryce-medium	1.19	H Q quarry.
+voice/good/hq-raven.opus	en_US-bryce-medium	1.41	H Q raven.
+voice/good/hq-sparrow.opus	en_US-bryce-medium	1.46	H Q sparrow.
+voice/good/hq-thistle.opus	en_US-bryce-medium	1.27	H Q thistle.
+voice/good/hq-umber.opus	en_US-bryce-medium	1.28	H Q umber.
+voice/good/hq-viper.opus	en_US-bryce-medium	1.24	H Q viper.
+voice/good/hq-willow.opus	en_US-bryce-medium	1.32	H Q willow.
+voice/good/hq-xenon.opus	en_US-bryce-medium	1.31	H Q xenon.
+voice/good/hq-yarrow.opus	en_US-bryce-medium	1.28	H Q yarrow.
+voice/good/hq-zephyr.opus	en_US-bryce-medium	1.32	H Q zephyr.
+voice/good/is-ours.opus	en_US-bryce-medium	0.81	is ours.
+voice/good/island-secured.opus	en_US-bryce-medium	1.22	island secured.
+voice/good/land-squads-at.opus	en_US-bryce-medium	1.54	land squads at.
+voice/good/lifeline-to.opus	en_US-bryce-medium	1.11	lifeline to.
+voice/good/lift-the-wounded-from.opus	en_US-bryce-medium	1.46	lift the wounded from.
+voice/good/mission-complete.opus	en_US-bryce-medium	1.33	mission complete.
+voice/good/port-anvil.opus	en_US-bryce-medium	0.81	port anvil.
+voice/good/port-bramble.opus	en_US-bryce-medium	0.89	port bramble.
+voice/good/port-cedar.opus	en_US-bryce-medium	1.01	port cedar.
+voice/good/port-dune.opus	en_US-bryce-medium	0.90	port dune.
+voice/good/port-ember.opus	en_US-bryce-medium	0.87	port ember.
+voice/good/port-falcon.opus	en_US-bryce-medium	0.84	port falcon.
+voice/good/port-granite.opus	en_US-bryce-medium	0.92	port granite.
+voice/good/port-holly.opus	en_US-bryce-medium	0.90	port holly.
+voice/good/port-iron.opus	en_US-bryce-medium	0.80	port iron.
+voice/good/port-juniper.opus	en_US-bryce-medium	1.02	port juniper.
+voice/good/port-kestrel.opus	en_US-bryce-medium	1.00	port kestrel.
+voice/good/port-lantern.opus	en_US-bryce-medium	0.93	port lantern.
+voice/good/port-marlin.opus	en_US-bryce-medium	0.90	port marlin.
+voice/good/port-nettle.opus	en_US-bryce-medium	0.79	port nettle.
+voice/good/port-orchard.opus	en_US-bryce-medium	1.00	port orchard.
+voice/good/port-pike.opus	en_US-bryce-medium	0.80	port pike.
+voice/good/port-quarry.opus	en_US-bryce-medium	0.81	port quarry.
+voice/good/port-raven.opus	en_US-bryce-medium	0.87	port raven.
+voice/good/port-sparrow.opus	en_US-bryce-medium	0.92	port sparrow.
+voice/good/port-thistle.opus	en_US-bryce-medium	0.92	port thistle.
+voice/good/port-umber.opus	en_US-bryce-medium	0.86	port umber.
+voice/good/port-viper.opus	en_US-bryce-medium	0.87	port viper.
+voice/good/port-willow.opus	en_US-bryce-medium	0.92	port willow.
+voice/good/port-xenon.opus	en_US-bryce-medium	0.97	port xenon.
+voice/good/port-yarrow.opus	en_US-bryce-medium	0.84	port yarrow.
+voice/good/port-zephyr.opus	en_US-bryce-medium	1.02	port zephyr.
+voice/good/radar-anvil.opus	en_US-bryce-medium	1.06	radar anvil.
+voice/good/radar-bramble.opus	en_US-bryce-medium	0.97	radar bramble.
+voice/good/radar-cedar.opus	en_US-bryce-medium	0.97	radar cedar.
+voice/good/radar-dune.opus	en_US-bryce-medium	1.00	radar dune.
+voice/good/radar-ember.opus	en_US-bryce-medium	1.09	radar ember.
+voice/good/radar-falcon.opus	en_US-bryce-medium	1.13	radar falcon.
+voice/good/radar-granite.opus	en_US-bryce-medium	1.01	radar granite.
+voice/good/radar-holly.opus	en_US-bryce-medium	0.94	radar holly.
+voice/good/radar-iron.opus	en_US-bryce-medium	1.11	radar iron.
+voice/good/radar-juniper.opus	en_US-bryce-medium	1.10	radar juniper.
+voice/good/radar-kestrel.opus	en_US-bryce-medium	1.08	radar kestrel.
+voice/good/radar-lantern.opus	en_US-bryce-medium	1.08	radar lantern.
+voice/good/radar-marlin.opus	en_US-bryce-medium	1.00	radar marlin.
+voice/good/radar-nettle.opus	en_US-bryce-medium	0.89	radar nettle.
+voice/good/radar-orchard.opus	en_US-bryce-medium	1.16	radar orchard.
+voice/good/radar-pike.opus	en_US-bryce-medium	0.91	radar pike.
+voice/good/radar-quarry.opus	en_US-bryce-medium	1.08	radar quarry.
+voice/good/radar-raven.opus	en_US-bryce-medium	1.09	radar raven.
+voice/good/radar-sparrow.opus	en_US-bryce-medium	1.05	radar sparrow.
+voice/good/radar-thistle.opus	en_US-bryce-medium	1.04	radar thistle.
+voice/good/radar-umber.opus	en_US-bryce-medium	1.08	radar umber.
+voice/good/radar-viper.opus	en_US-bryce-medium	1.02	radar viper.
+voice/good/radar-willow.opus	en_US-bryce-medium	1.07	radar willow.
+voice/good/radar-xenon.opus	en_US-bryce-medium	1.02	radar xenon.
+voice/good/radar-yarrow.opus	en_US-bryce-medium	1.07	radar yarrow.
+voice/good/radar-zephyr.opus	en_US-bryce-medium	1.07	radar zephyr.
+voice/good/retake.opus	en_US-bryce-medium	0.64	retake.
+voice/good/sink-the-ship-bound-for.opus	en_US-bryce-medium	1.65	sink the ship bound for.
+voice/good/stop-the-convoy-bound-for.opus	en_US-bryce-medium	1.64	stop the convoy bound for.
+voice/good/support-the-attack-on.opus	en_US-bryce-medium	1.54	support the attack on.
+voice/good/the-road-to.opus	en_US-bryce-medium	1.20	the road to.
+voice/good/the-siege-of.opus	en_US-bryce-medium	0.93	the siege of.
+voice/good/village-anvil.opus	en_US-bryce-medium	0.94	village anvil.
+voice/good/village-bramble.opus	en_US-bryce-medium	1.00	village bramble.
+voice/good/village-cedar.opus	en_US-bryce-medium	0.98	village cedar.
+voice/good/village-dune.opus	en_US-bryce-medium	1.00	village dune.
+voice/good/village-ember.opus	en_US-bryce-medium	0.95	village ember.
+voice/good/village-falcon.opus	en_US-bryce-medium	1.09	village falcon.
+voice/good/village-granite.opus	en_US-bryce-medium	1.03	village granite.
+voice/good/village-holly.opus	en_US-bryce-medium	0.99	village holly.
+voice/good/village-iron.opus	en_US-bryce-medium	1.00	village iron.
+voice/good/village-juniper.opus	en_US-bryce-medium	1.05	village juniper.
+voice/good/village-kestrel.opus	en_US-bryce-medium	1.13	village kestrel.
+voice/good/village-lantern.opus	en_US-bryce-medium	1.09	village lantern.
+voice/good/village-marlin.opus	en_US-bryce-medium	1.07	village marlin.
+voice/good/village-nettle.opus	en_US-bryce-medium	0.85	village nettle.
+voice/good/village-orchard.opus	en_US-bryce-medium	1.19	village orchard.
+voice/good/village-pike.opus	en_US-bryce-medium	0.79	village pike.
+voice/good/village-quarry.opus	en_US-bryce-medium	0.97	village quarry.
+voice/good/village-raven.opus	en_US-bryce-medium	1.14	village raven.
+voice/good/village-sparrow.opus	en_US-bryce-medium	1.18	village sparrow.
+voice/good/village-thistle.opus	en_US-bryce-medium	1.10	village thistle.
+voice/good/village-umber.opus	en_US-bryce-medium	0.96	village umber.
+voice/good/village-viper.opus	en_US-bryce-medium	0.92	village viper.
+voice/good/village-willow.opus	en_US-bryce-medium	0.93	village willow.
+voice/good/village-xenon.opus	en_US-bryce-medium	1.09	village xenon.
+voice/good/village-yarrow.opus	en_US-bryce-medium	1.01	village yarrow.
+voice/good/village-zephyr.opus	en_US-bryce-medium	1.02	village zephyr.
+voice/good/we-took.opus	en_US-bryce-medium	0.58	we took.
+voice/bad/a-storm-from-the-east.opus	en_US-norman-medium	1.05	a storm from the east.
+voice/bad/a-storm-from-the-east-here-now.opus	en_US-norman-medium	1.75	a storm from the east, here now.
+voice/bad/a-storm-from-the-north.opus	en_US-norman-medium	0.94	a storm from the north.
+voice/bad/a-storm-from-the-north-here-now.opus	en_US-norman-medium	2.21	a storm from the north, here now.
+voice/bad/a-storm-from-the-north-east.opus	en_US-norman-medium	1.36	a storm from the north-east.
+voice/bad/a-storm-from-the-north-east-here-now.opus	en_US-norman-medium	2.05	a storm from the north-east, here now.
+voice/bad/a-storm-from-the-north-west.opus	en_US-norman-medium	1.29	a storm from the north-west.
+voice/bad/a-storm-from-the-north-west-here-now.opus	en_US-norman-medium	2.06	a storm from the north-west, here now.
+voice/bad/a-storm-from-the-south.opus	en_US-norman-medium	1.00	a storm from the south.
+voice/bad/a-storm-from-the-south-here-now.opus	en_US-norman-medium	2.03	a storm from the south, here now.
+voice/bad/a-storm-from-the-south-east.opus	en_US-norman-medium	1.37	a storm from the south-east.
+voice/bad/a-storm-from-the-south-east-here-now.opus	en_US-norman-medium	2.03	a storm from the south-east, here now.
+voice/bad/a-storm-from-the-south-west.opus	en_US-norman-medium	1.19	a storm from the south-west.
+voice/bad/a-storm-from-the-south-west-here-now.opus	en_US-norman-medium	1.94	a storm from the south-west, here now.
+voice/bad/a-storm-from-the-west.opus	en_US-norman-medium	0.97	a storm from the west.
+voice/bad/a-storm-from-the-west-here-now.opus	en_US-norman-medium	1.72	a storm from the west, here now.
+voice/bad/airfield-anvil.opus	en_US-norman-medium	1.01	airfield anvil.
+voice/bad/airfield-bramble.opus	en_US-norman-medium	1.15	airfield bramble.
+voice/bad/airfield-cedar.opus	en_US-norman-medium	0.87	airfield cedar.
+voice/bad/airfield-dune.opus	en_US-norman-medium	1.04	airfield dune.
+voice/bad/airfield-ember.opus	en_US-norman-medium	1.00	airfield ember.
+voice/bad/airfield-falcon.opus	en_US-norman-medium	1.31	airfield falcon.
+voice/bad/airfield-granite.opus	en_US-norman-medium	1.11	airfield granite.
+voice/bad/airfield-holly.opus	en_US-norman-medium	0.85	airfield holly.
+voice/bad/airfield-iron.opus	en_US-norman-medium	0.95	airfield iron.
+voice/bad/airfield-juniper.opus	en_US-norman-medium	0.99	airfield juniper.
+voice/bad/airfield-kestrel.opus	en_US-norman-medium	1.14	airfield kestrel.
+voice/bad/airfield-lantern.opus	en_US-norman-medium	0.90	airfield lantern.
+voice/bad/airfield-marlin.opus	en_US-norman-medium	1.03	airfield marlin.
+voice/bad/airfield-nettle.opus	en_US-norman-medium	1.14	airfield nettle.
+voice/bad/airfield-orchard.opus	en_US-norman-medium	1.05	airfield orchard.
+voice/bad/airfield-pike.opus	en_US-norman-medium	1.45	airfield pike.
+voice/bad/airfield-quarry.opus	en_US-norman-medium	1.13	airfield quarry.
+voice/bad/airfield-raven.opus	en_US-norman-medium	1.00	airfield raven.
+voice/bad/airfield-sparrow.opus	en_US-norman-medium	1.14	airfield sparrow.
+voice/bad/airfield-thistle.opus	en_US-norman-medium	0.80	airfield thistle.
+voice/bad/airfield-umber.opus	en_US-norman-medium	1.01	airfield umber.
+voice/bad/airfield-viper.opus	en_US-norman-medium	1.11	airfield viper.
+voice/bad/airfield-willow.opus	en_US-norman-medium	1.07	airfield willow.
+voice/bad/airfield-xenon.opus	en_US-norman-medium	0.94	airfield xenon.
+voice/bad/airfield-yarrow.opus	en_US-norman-medium	1.20	airfield yarrow.
+voice/bad/airfield-zephyr.opus	en_US-norman-medium	0.83	airfield zephyr.
+voice/bad/ambulance-lost.opus	en_US-norman-medium	0.90	ambulance lost.
+voice/bad/ammo-dump-anvil.opus	en_US-norman-medium	1.00	ammo dump anvil.
+voice/bad/ammo-dump-bramble.opus	en_US-norman-medium	0.95	ammo dump bramble.
+voice/bad/ammo-dump-cedar.opus	en_US-norman-medium	0.85	ammo dump cedar.
+voice/bad/ammo-dump-dune.opus	en_US-norman-medium	0.95	ammo dump dune.
+voice/bad/ammo-dump-ember.opus	en_US-norman-medium	0.97	ammo dump ember.
+voice/bad/ammo-dump-falcon.opus	en_US-norman-medium	1.00	ammo dump falcon.
+voice/bad/ammo-dump-granite.opus	en_US-norman-medium	1.22	ammo dump granite.
+voice/bad/ammo-dump-holly.opus	en_US-norman-medium	1.12	ammo dump holly.
+voice/bad/ammo-dump-iron.opus	en_US-norman-medium	0.80	ammo dump iron.
+voice/bad/ammo-dump-juniper.opus	en_US-norman-medium	0.97	ammo dump juniper.
+voice/bad/ammo-dump-kestrel.opus	en_US-norman-medium	1.04	ammo dump kestrel.
+voice/bad/ammo-dump-lantern.opus	en_US-norman-medium	0.83	ammo dump lantern.
+voice/bad/ammo-dump-marlin.opus	en_US-norman-medium	1.05	ammo dump marlin.
+voice/bad/ammo-dump-nettle.opus	en_US-norman-medium	0.91	ammo dump nettle.
+voice/bad/ammo-dump-orchard.opus	en_US-norman-medium	1.08	ammo dump orchard.
+voice/bad/ammo-dump-pike.opus	en_US-norman-medium	1.21	ammo dump pike.
+voice/bad/ammo-dump-quarry.opus	en_US-norman-medium	1.30	ammo dump quarry.
+voice/bad/ammo-dump-raven.opus	en_US-norman-medium	0.81	ammo dump raven.
+voice/bad/ammo-dump-sparrow.opus	en_US-norman-medium	1.08	ammo dump sparrow.
+voice/bad/ammo-dump-thistle.opus	en_US-norman-medium	0.88	ammo dump thistle.
+voice/bad/ammo-dump-umber.opus	en_US-norman-medium	0.81	ammo dump umber.
+voice/bad/ammo-dump-viper.opus	en_US-norman-medium	0.98	ammo dump viper.
+voice/bad/ammo-dump-willow.opus	en_US-norman-medium	0.89	ammo dump willow.
+voice/bad/ammo-dump-xenon.opus	en_US-norman-medium	0.98	ammo dump xenon.
+voice/bad/ammo-dump-yarrow.opus	en_US-norman-medium	1.02	ammo dump yarrow.
+voice/bad/ammo-dump-zephyr.opus	en_US-norman-medium	1.01	ammo dump zephyr.
+voice/bad/barracks-anvil.opus	en_US-norman-medium	0.89	barracks anvil.
+voice/bad/barracks-bramble.opus	en_US-norman-medium	1.37	barracks bramble.
+voice/bad/barracks-cedar.opus	en_US-norman-medium	0.96	barracks cedar.
+voice/bad/barracks-dune.opus	en_US-norman-medium	0.83	barracks dune.
+voice/bad/barracks-ember.opus	en_US-norman-medium	1.22	barracks ember.
+voice/bad/barracks-falcon.opus	en_US-norman-medium	0.89	barracks falcon.
+voice/bad/barracks-granite.opus	en_US-norman-medium	0.91	barracks granite.
+voice/bad/barracks-holly.opus	en_US-norman-medium	1.58	barracks holly.
+voice/bad/barracks-iron.opus	en_US-norman-medium	0.92	barracks iron.
+voice/bad/barracks-juniper.opus	en_US-norman-medium	1.05	barracks juniper.
+voice/bad/barracks-kestrel.opus	en_US-norman-medium	1.12	barracks kestrel.
+voice/bad/barracks-lantern.opus	en_US-norman-medium	0.99	barracks lantern.
+voice/bad/barracks-marlin.opus	en_US-norman-medium	1.06	barracks marlin.
+voice/bad/barracks-nettle.opus	en_US-norman-medium	0.75	barracks nettle.
+voice/bad/barracks-orchard.opus	en_US-norman-medium	0.91	barracks orchard.
+voice/bad/barracks-pike.opus	en_US-norman-medium	1.97	barracks pike.
+voice/bad/barracks-quarry.opus	en_US-norman-medium	1.05	barracks quarry.
+voice/bad/barracks-raven.opus	en_US-norman-medium	0.78	barracks raven.
+voice/bad/barracks-sparrow.opus	en_US-norman-medium	1.03	barracks sparrow.
+voice/bad/barracks-thistle.opus	en_US-norman-medium	0.79	barracks thistle.
+voice/bad/barracks-umber.opus	en_US-norman-medium	0.85	barracks umber.
+voice/bad/barracks-viper.opus	en_US-norman-medium	1.89	barracks viper.
+voice/bad/barracks-willow.opus	en_US-norman-medium	0.94	barracks willow.
+voice/bad/barracks-xenon.opus	en_US-norman-medium	0.94	barracks xenon.
+voice/bad/barracks-yarrow.opus	en_US-norman-medium	1.01	barracks yarrow.
+voice/bad/barracks-zephyr.opus	en_US-norman-medium	1.22	barracks zephyr.
+voice/bad/defend.opus	en_US-norman-medium	0.56	defend.
+voice/bad/depot-anvil.opus	en_US-norman-medium	1.63	depot anvil.
+voice/bad/depot-bramble.opus	en_US-norman-medium	0.89	depot bramble.
+voice/bad/depot-cedar.opus	en_US-norman-medium	0.72	depot cedar.
+voice/bad/depot-dune.opus	en_US-norman-medium	1.04	depot dune.
+voice/bad/depot-ember.opus	en_US-norman-medium	1.55	depot ember.
+voice/bad/depot-falcon.opus	en_US-norman-medium	0.83	depot falcon.
+voice/bad/depot-granite.opus	en_US-norman-medium	0.98	depot granite.
+voice/bad/depot-holly.opus	en_US-norman-medium	2.28	depot holly.
+voice/bad/depot-iron.opus	en_US-norman-medium	1.67	depot iron.
+voice/bad/depot-juniper.opus	en_US-norman-medium	0.75	depot juniper.
+voice/bad/depot-kestrel.opus	en_US-norman-medium	0.97	depot kestrel.
+voice/bad/depot-lantern.opus	en_US-norman-medium	0.77	depot lantern.
+voice/bad/depot-marlin.opus	en_US-norman-medium	1.15	depot marlin.
+voice/bad/depot-nettle.opus	en_US-norman-medium	0.66	depot nettle.
+voice/bad/depot-orchard.opus	en_US-norman-medium	0.96	depot orchard.
+voice/bad/depot-pike.opus	en_US-norman-medium	1.93	depot pike.
+voice/bad/depot-quarry.opus	en_US-norman-medium	1.85	depot quarry.
+voice/bad/depot-raven.opus	en_US-norman-medium	1.06	depot raven.
+voice/bad/depot-sparrow.opus	en_US-norman-medium	1.02	depot sparrow.
+voice/bad/depot-thistle.opus	en_US-norman-medium	0.72	depot thistle.
+voice/bad/depot-umber.opus	en_US-norman-medium	2.57	depot umber.
+voice/bad/depot-viper.opus	en_US-norman-medium	1.30	depot viper.
+voice/bad/depot-willow.opus	en_US-norman-medium	0.70	depot willow.
+voice/bad/depot-xenon.opus	en_US-norman-medium	0.92	depot xenon.
+voice/bad/depot-yarrow.opus	en_US-norman-medium	1.11	depot yarrow.
+voice/bad/depot-zephyr.opus	en_US-norman-medium	1.17	depot zephyr.
+voice/bad/dustoff-at.opus	en_US-norman-medium	1.08	dustoff at.
+voice/bad/enemy-took.opus	en_US-norman-medium	1.09	enemy took.
+voice/bad/eyes-out.opus	en_US-norman-medium	0.60	eyes out.
+voice/bad/factory-anvil.opus	en_US-norman-medium	1.44	factory anvil.
+voice/bad/factory-bramble.opus	en_US-norman-medium	0.83	factory bramble.
+voice/bad/factory-cedar.opus	en_US-norman-medium	0.84	factory cedar.
+voice/bad/factory-dune.opus	en_US-norman-medium	0.79	factory dune.
+voice/bad/factory-ember.opus	en_US-norman-medium	1.51	factory ember.
+voice/bad/factory-falcon.opus	en_US-norman-medium	0.97	factory falcon.
+voice/bad/factory-granite.opus	en_US-norman-medium	0.89	factory granite.
+voice/bad/factory-holly.opus	en_US-norman-medium	1.95	factory holly.
+voice/bad/factory-iron.opus	en_US-norman-medium	2.97	factory iron.
+voice/bad/factory-juniper.opus	en_US-norman-medium	0.82	factory juniper.
+voice/bad/factory-kestrel.opus	en_US-norman-medium	1.16	factory kestrel.
+voice/bad/factory-lantern.opus	en_US-norman-medium	0.79	factory lantern.
+voice/bad/factory-marlin.opus	en_US-norman-medium	0.77	factory marlin.
+voice/bad/factory-nettle.opus	en_US-norman-medium	0.93	factory nettle.
+voice/bad/factory-orchard.opus	en_US-norman-medium	1.05	factory orchard.
+voice/bad/factory-pike.opus	en_US-norman-medium	1.42	factory pike.
+voice/bad/factory-quarry.opus	en_US-norman-medium	0.89	factory quarry.
+voice/bad/factory-raven.opus	en_US-norman-medium	0.99	factory raven.
+voice/bad/factory-sparrow.opus	en_US-norman-medium	1.22	factory sparrow.
+voice/bad/factory-thistle.opus	en_US-norman-medium	0.83	factory thistle.
+voice/bad/factory-umber.opus	en_US-norman-medium	2.68	factory umber.
+voice/bad/factory-viper.opus	en_US-norman-medium	2.17	factory viper.
+voice/bad/factory-willow.opus	en_US-norman-medium	0.82	factory willow.
+voice/bad/factory-xenon.opus	en_US-norman-medium	1.01	factory xenon.
+voice/bad/factory-yarrow.opus	en_US-norman-medium	1.13	factory yarrow.
+voice/bad/factory-zephyr.opus	en_US-norman-medium	1.16	factory zephyr.
+voice/bad/fly-ammunition-to.opus	en_US-norman-medium	2.14	fly ammunition to.
+voice/bad/fly-squads-to.opus	en_US-norman-medium	1.29	fly squads to.
+voice/bad/fly-supply-to.opus	en_US-norman-medium	1.09	fly supply to.
+voice/bad/fly-wounded-to.opus	en_US-norman-medium	0.86	fly wounded to.
+voice/bad/has-fallen.opus	en_US-norman-medium	0.58	has fallen.
+voice/bad/here-in-1-min.opus	en_US-norman-medium	0.99	here in 1 minute.
+voice/bad/here-in-10-min.opus	en_US-norman-medium	0.96	here in 10 minutes.
+voice/bad/here-in-11-min.opus	en_US-norman-medium	1.13	here in 11 minutes.
+voice/bad/here-in-12-min.opus	en_US-norman-medium	1.16	here in 12 minutes.
+voice/bad/here-in-13-min.opus	en_US-norman-medium	1.33	here in 13 minutes.
+voice/bad/here-in-14-min.opus	en_US-norman-medium	1.29	here in 14 minutes.
+voice/bad/here-in-15-min.opus	en_US-norman-medium	1.37	here in 15 minutes.
+voice/bad/here-in-16-min.opus	en_US-norman-medium	1.41	here in 16 minutes.
+voice/bad/here-in-17-min.opus	en_US-norman-medium	1.37	here in 17 minutes.
+voice/bad/here-in-18-min.opus	en_US-norman-medium	1.51	here in 18 minutes.
+voice/bad/here-in-19-min.opus	en_US-norman-medium	1.43	here in 19 minutes.
+voice/bad/here-in-2-min.opus	en_US-norman-medium	1.00	here in 2 minutes.
+voice/bad/here-in-20-min.opus	en_US-norman-medium	1.09	here in 20 minutes.
+voice/bad/here-in-21-min.opus	en_US-norman-medium	1.33	here in 21 minutes.
+voice/bad/here-in-22-min.opus	en_US-norman-medium	1.20	here in 22 minutes.
+voice/bad/here-in-23-min.opus	en_US-norman-medium	1.39	here in 23 minutes.
+voice/bad/here-in-24-min.opus	en_US-norman-medium	1.33	here in 24 minutes.
+voice/bad/here-in-25-min.opus	en_US-norman-medium	1.38	here in 25 minutes.
+voice/bad/here-in-26-min.opus	en_US-norman-medium	1.39	here in 26 minutes.
+voice/bad/here-in-27-min.opus	en_US-norman-medium	1.47	here in 27 minutes.
+voice/bad/here-in-28-min.opus	en_US-norman-medium	1.55	here in 28 minutes.
+voice/bad/here-in-29-min.opus	en_US-norman-medium	1.32	here in 29 minutes.
+voice/bad/here-in-3-min.opus	en_US-norman-medium	1.06	here in 3 minutes.
+voice/bad/here-in-30-min.opus	en_US-norman-medium	1.05	here in 30 minutes.
+voice/bad/here-in-4-min.opus	en_US-norman-medium	1.32	here in 4 minutes.
+voice/bad/here-in-5-min.opus	en_US-norman-medium	0.94	here in 5 minutes.
+voice/bad/here-in-6-min.opus	en_US-norman-medium	1.08	here in 6 minutes.
+voice/bad/here-in-7-min.opus	en_US-norman-medium	1.29	here in 7 minutes.
+voice/bad/here-in-8-min.opus	en_US-norman-medium	1.12	here in 8 minutes.
+voice/bad/here-in-9-min.opus	en_US-norman-medium	1.15	here in 9 minutes.
+voice/bad/home-base-lost.opus	en_US-norman-medium	0.89	home base lost.
+voice/bad/hospital-anvil.opus	en_US-norman-medium	0.90	hospital anvil.
+voice/bad/hospital-bramble.opus	en_US-norman-medium	0.92	hospital bramble.
+voice/bad/hospital-cedar.opus	en_US-norman-medium	0.93	hospital cedar.
+voice/bad/hospital-dune.opus	en_US-norman-medium	0.80	hospital dune.
+voice/bad/hospital-ember.opus	en_US-norman-medium	0.85	hospital ember.
+voice/bad/hospital-falcon.opus	en_US-norman-medium	0.86	hospital falcon.
+voice/bad/hospital-granite.opus	en_US-norman-medium	0.93	hospital granite.
+voice/bad/hospital-holly.opus	en_US-norman-medium	0.89	hospital holly.
+voice/bad/hospital-iron.opus	en_US-norman-medium	0.77	hospital iron.
+voice/bad/hospital-juniper.opus	en_US-norman-medium	1.08	hospital juniper.
+voice/bad/hospital-kestrel.opus	en_US-norman-medium	0.90	hospital kestrel.
+voice/bad/hospital-lantern.opus	en_US-norman-medium	0.94	hospital lantern.
+voice/bad/hospital-marlin.opus	en_US-norman-medium	0.99	hospital marlin.
+voice/bad/hospital-nettle.opus	en_US-norman-medium	0.84	hospital nettle.
+voice/bad/hospital-orchard.opus	en_US-norman-medium	0.92	hospital orchard.
+voice/bad/hospital-pike.opus	en_US-norman-medium	0.95	hospital pike.
+voice/bad/hospital-quarry.opus	en_US-norman-medium	1.07	hospital quarry.
+voice/bad/hospital-raven.opus	en_US-norman-medium	0.82	hospital raven.
+voice/bad/hospital-sparrow.opus	en_US-norman-medium	0.97	hospital sparrow.
+voice/bad/hospital-thistle.opus	en_US-norman-medium	0.90	hospital thistle.
+voice/bad/hospital-umber.opus	en_US-norman-medium	0.82	hospital umber.
+voice/bad/hospital-viper.opus	en_US-norman-medium	0.85	hospital viper.
+voice/bad/hospital-willow.opus	en_US-norman-medium	0.84	hospital willow.
+voice/bad/hospital-xenon.opus	en_US-norman-medium	0.92	hospital xenon.
+voice/bad/hospital-yarrow.opus	en_US-norman-medium	0.91	hospital yarrow.
+voice/bad/hospital-zephyr.opus	en_US-norman-medium	0.93	hospital zephyr.
+voice/bad/hq-anvil.opus	en_US-norman-medium	1.18	H Q anvil.
+voice/bad/hq-bramble.opus	en_US-norman-medium	1.17	H Q bramble.
+voice/bad/hq-cedar.opus	en_US-norman-medium	1.24	H Q cedar.
+voice/bad/hq-dune.opus	en_US-norman-medium	0.96	H Q dune.
+voice/bad/hq-ember.opus	en_US-norman-medium	1.32	H Q ember.
+voice/bad/hq-falcon.opus	en_US-norman-medium	1.31	H Q falcon.
+voice/bad/hq-granite.opus	en_US-norman-medium	1.26	H Q granite.
+voice/bad/hq-holly.opus	en_US-norman-medium	1.37	H Q holly.
+voice/bad/hq-iron.opus	en_US-norman-medium	1.08	H Q iron.
+voice/bad/hq-juniper.opus	en_US-norman-medium	1.03	H Q juniper.
+voice/bad/hq-kestrel.opus	en_US-norman-medium	1.03	H Q kestrel.
+voice/bad/hq-lantern.opus	en_US-norman-medium	1.26	H Q lantern.
+voice/bad/hq-marlin.opus	en_US-norman-medium	1.17	H Q marlin.
+voice/bad/hq-nettle.opus	en_US-norman-medium	1.07	H Q nettle.
+voice/bad/hq-orchard.opus	en_US-norman-medium	1.09	H Q orchard.
+voice/bad/hq-pike.opus	en_US-norman-medium	0.97	H Q pike.
+voice/bad/hq-quarry.opus	en_US-norman-medium	1.19	H Q quarry.
+voice/bad/hq-raven.opus	en_US-norman-medium	0.84	H Q raven.
+voice/bad/hq-sparrow.opus	en_US-norman-medium	1.05	H Q sparrow.
+voice/bad/hq-thistle.opus	en_US-norman-medium	1.45	H Q thistle.
+voice/bad/hq-umber.opus	en_US-norman-medium	1.16	H Q umber.
+voice/bad/hq-viper.opus	en_US-norman-medium	1.11	H Q viper.
+voice/bad/hq-willow.opus	en_US-norman-medium	1.12	H Q willow.
+voice/bad/hq-xenon.opus	en_US-norman-medium	1.04	H Q xenon.
+voice/bad/hq-yarrow.opus	en_US-norman-medium	1.15	H Q yarrow.
+voice/bad/hq-zephyr.opus	en_US-norman-medium	1.08	H Q zephyr.
+voice/bad/land-squads-at.opus	en_US-norman-medium	1.06	land squads at.
+voice/bad/lifeline-to.opus	en_US-norman-medium	0.74	lifeline to.
+voice/bad/lift-the-wounded-from.opus	en_US-norman-medium	1.01	lift the wounded from.
+voice/bad/lost.opus	en_US-norman-medium	0.36	lost.
+voice/bad/mission-failed.opus	en_US-norman-medium	0.83	mission failed.
+voice/bad/port-anvil.opus	en_US-norman-medium	0.68	port anvil.
+voice/bad/port-bramble.opus	en_US-norman-medium	1.41	port bramble.
+voice/bad/port-cedar.opus	en_US-norman-medium	0.66	port cedar.
+voice/bad/port-dune.opus	en_US-norman-medium	0.51	port dune.
+voice/bad/port-ember.opus	en_US-norman-medium	3.37	port ember.
+voice/bad/port-falcon.opus	en_US-norman-medium	0.65	port falcon.
+voice/bad/port-granite.opus	en_US-norman-medium	0.62	port granite.
+voice/bad/port-holly.opus	en_US-norman-medium	1.79	port holly.
+voice/bad/port-iron.opus	en_US-norman-medium	1.00	port iron.
+voice/bad/port-juniper.opus	en_US-norman-medium	0.67	port juniper.
+voice/bad/port-kestrel.opus	en_US-norman-medium	0.73	port kestrel.
+voice/bad/port-lantern.opus	en_US-norman-medium	0.68	port lantern.
+voice/bad/port-marlin.opus	en_US-norman-medium	0.72	port marlin.
+voice/bad/port-nettle.opus	en_US-norman-medium	0.56	port nettle.
+voice/bad/port-orchard.opus	en_US-norman-medium	0.86	port orchard.
+voice/bad/port-pike.opus	en_US-norman-medium	1.04	port pike.
+voice/bad/port-quarry.opus	en_US-norman-medium	0.77	port quarry.
+voice/bad/port-raven.opus	en_US-norman-medium	0.72	port raven.
+voice/bad/port-sparrow.opus	en_US-norman-medium	0.87	port sparrow.
+voice/bad/port-thistle.opus	en_US-norman-medium	0.66	port thistle.
+voice/bad/port-umber.opus	en_US-norman-medium	3.73	port umber.
+voice/bad/port-viper.opus	en_US-norman-medium	3.15	port viper.
+voice/bad/port-willow.opus	en_US-norman-medium	0.71	port willow.
+voice/bad/port-xenon.opus	en_US-norman-medium	0.73	port xenon.
+voice/bad/port-yarrow.opus	en_US-norman-medium	0.77	port yarrow.
+voice/bad/port-zephyr.opus	en_US-norman-medium	0.71	port zephyr.
+voice/bad/radar-anvil.opus	en_US-norman-medium	1.03	radar anvil.
+voice/bad/radar-bramble.opus	en_US-norman-medium	0.80	radar bramble.
+voice/bad/radar-cedar.opus	en_US-norman-medium	0.90	radar cedar.
+voice/bad/radar-dune.opus	en_US-norman-medium	0.83	radar dune.
+voice/bad/radar-ember.opus	en_US-norman-medium	1.59	radar ember.
+voice/bad/radar-falcon.opus	en_US-norman-medium	0.70	radar falcon.
+voice/bad/radar-granite.opus	en_US-norman-medium	0.87	radar granite.
+voice/bad/radar-holly.opus	en_US-norman-medium	1.71	radar holly.
+voice/bad/radar-iron.opus	en_US-norman-medium	0.73	radar iron.
+voice/bad/radar-juniper.opus	en_US-norman-medium	0.94	radar juniper.
+voice/bad/radar-kestrel.opus	en_US-norman-medium	0.78	radar kestrel.
+voice/bad/radar-lantern.opus	en_US-norman-medium	0.86	radar lantern.
+voice/bad/radar-marlin.opus	en_US-norman-medium	0.87	radar marlin.
+voice/bad/radar-nettle.opus	en_US-norman-medium	0.63	radar nettle.
+voice/bad/radar-orchard.opus	en_US-norman-medium	0.92	radar orchard.
+voice/bad/radar-pike.opus	en_US-norman-medium	1.94	radar pike.
+voice/bad/radar-quarry.opus	en_US-norman-medium	0.84	radar quarry.
+voice/bad/radar-raven.opus	en_US-norman-medium	1.11	radar raven.
+voice/bad/radar-sparrow.opus	en_US-norman-medium	0.97	radar sparrow.
+voice/bad/radar-thistle.opus	en_US-norman-medium	0.77	radar thistle.
+voice/bad/radar-umber.opus	en_US-norman-medium	2.05	radar umber.
+voice/bad/radar-viper.opus	en_US-norman-medium	1.00	radar viper.
+voice/bad/radar-willow.opus	en_US-norman-medium	0.77	radar willow.
+voice/bad/radar-xenon.opus	en_US-norman-medium	1.06	radar xenon.
+voice/bad/radar-yarrow.opus	en_US-norman-medium	1.12	radar yarrow.
+voice/bad/radar-zephyr.opus	en_US-norman-medium	0.83	radar zephyr.
+voice/bad/retake.opus	en_US-norman-medium	1.53	retake.
+voice/bad/sink-the-ship-bound-for.opus	en_US-norman-medium	1.24	sink the ship bound for.
+voice/bad/stop-the-convoy-bound-for.opus	en_US-norman-medium	1.70	stop the convoy bound for.
+voice/bad/supply-ship-sunk.opus	en_US-norman-medium	1.80	supply ship sunk.
+voice/bad/supply-truck-lost.opus	en_US-norman-medium	1.00	supply truck lost.
+voice/bad/support-the-attack-on.opus	en_US-norman-medium	1.23	support the attack on.
+voice/bad/the-attack-is-beaten-off.opus	en_US-norman-medium	0.96	the attack is beaten off.
+voice/bad/the-road-to.opus	en_US-norman-medium	0.58	the road to.
+voice/bad/the-siege-of.opus	en_US-norman-medium	0.61	the siege of.
+voice/bad/village-anvil.opus	en_US-norman-medium	0.91	village anvil.
+voice/bad/village-bramble.opus	en_US-norman-medium	0.97	village bramble.
+voice/bad/village-cedar.opus	en_US-norman-medium	1.18	village cedar.
+voice/bad/village-dune.opus	en_US-norman-medium	1.03	village dune.
+voice/bad/village-ember.opus	en_US-norman-medium	1.00	village ember.
+voice/bad/village-falcon.opus	en_US-norman-medium	0.86	village falcon.
+voice/bad/village-granite.opus	en_US-norman-medium	0.92	village granite.
+voice/bad/village-holly.opus	en_US-norman-medium	1.11	village holly.
+voice/bad/village-iron.opus	en_US-norman-medium	1.64	village iron.
+voice/bad/village-juniper.opus	en_US-norman-medium	0.98	village juniper.
+voice/bad/village-kestrel.opus	en_US-norman-medium	0.97	village kestrel.
+voice/bad/village-lantern.opus	en_US-norman-medium	0.99	village lantern.
+voice/bad/village-marlin.opus	en_US-norman-medium	1.02	village marlin.
+voice/bad/village-nettle.opus	en_US-norman-medium	0.80	village nettle.
+voice/bad/village-orchard.opus	en_US-norman-medium	0.85	village orchard.
+voice/bad/village-pike.opus	en_US-norman-medium	1.56	village pike.
+voice/bad/village-quarry.opus	en_US-norman-medium	0.78	village quarry.
+voice/bad/village-raven.opus	en_US-norman-medium	0.74	village raven.
+voice/bad/village-sparrow.opus	en_US-norman-medium	0.97	village sparrow.
+voice/bad/village-thistle.opus	en_US-norman-medium	0.77	village thistle.
+voice/bad/village-umber.opus	en_US-norman-medium	0.85	village umber.
+voice/bad/village-viper.opus	en_US-norman-medium	1.15	village viper.
+voice/bad/village-willow.opus	en_US-norman-medium	0.73	village willow.
+voice/bad/village-xenon.opus	en_US-norman-medium	1.14	village xenon.
+voice/bad/village-yarrow.opus	en_US-norman-medium	1.06	village yarrow.
+voice/bad/village-zephyr.opus	en_US-norman-medium	1.08	village zephyr.

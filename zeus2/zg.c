@@ -1,0 +1,785 @@
+/* Chopper 2 on Zeus 2 uses separate texture and sampler bindings.
+ * Zeus 2 also measures the GPU and adapts the scene and upscale passes.
+ *
+ * Chopper 2's frame through webgpu.h (the game's src/frame.rs has the draw
+ * list; this draws it): the casters into the sun's atlas, the scene,
+ * FXAA over it with the windscreen's drops and the HUD, and that
+ * on the player's display. It is the game's zg.c for the console's GPU as it
+ * is now, with the same three calls.
+ *
+ * What WebGPU fixes in a pipeline that the draw list varies (the polygon
+ * offset) makes a pipeline for each value met; `--record-pipelines` lists
+ * them for the cartridge. A frame's passes are sent at once; its arrays
+ * and every draw's block of uniforms are written into buffers before it. */
+#include <math.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <web.h>
+#include <webgpu/webgpu.h>
+
+_Noreturn void quit(int code);
+enum { SAMPLER_BINDING = 1 };
+
+enum { H = CHOPPER_RENDER_HEIGHT, BLOCK_WORDS = 60, BLOCK_BYTES = 4 * BLOCK_WORDS, BLOCK_STEP = 256 };
+static uint32_t scene_width, scene_height;
+
+uint32_t zg_render_height(void) { return H; }
+
+/* The flight CPU and the renderer query the same immutable startup mode.
+ * Preserve vertical field of view. Smaller aspect ratios keep the cockpit
+ * intact in a centred 16:9 picture. No shared mutable state during boot. */
+static void output_size(uint32_t *w, uint32_t *h)
+{
+    *w = 1920;
+    *h = 1080;
+}
+
+static uint32_t width_at(uint32_t w, uint32_t h, uint32_t lines)
+{
+    return (w * lines + h / 2) / h;
+}
+
+uint32_t zg_logical_width(void)
+{
+    uint32_t w, h;
+    output_size(&w, &h);
+    return width_at(w, h, 540);
+}
+
+/* What a frame has room for (frame.rs's arrays). */
+enum { VERTICES = 350000, INDICES = 1000000, LINE_VERTICES = 6 * 8192, GLASS_VERTICES = 6 * 1024, BLOCKS = 16384 };
+
+typedef struct {
+    uint32_t kind, indexed, first, count, base;
+    float depth[2];
+    float bias[2];              /* units, slope factor */
+    uint32_t block[BLOCK_WORDS];
+} zg_draw;
+
+typedef struct {
+    uint32_t indexed, first, count, base;
+    int32_t viewport[4];
+    float bias[2];
+    uint32_t clip[16];
+} zg_cast;
+
+typedef struct {
+    /* The arrays, where the GPU before saw them (sues_gpu_addr's). */
+    uint32_t pos, col, shade, idx;
+    const zg_draw *draws;
+    const zg_cast *casts;
+    uint32_t n_draws, n_casts;
+    uint8_t clear[4];
+    uint32_t line_pos, line_col, n_line;
+    uint32_t line_block[BLOCK_WORDS];
+    uint32_t glass, n_glass;
+    uint32_t glass_block[BLOCK_WORDS];
+    /* How much of the arrays the frame uses. */
+    uint32_t n_vert, n_idx;
+    uint32_t letters, n_letters;
+} zg_frame_t;
+
+#define DEPTH WGPUTextureFormat_Depth32Float
+#ifndef CHOPPER_FRONT
+#define CHOPPER_FRONT WGPUFrontFace_CCW
+#endif
+#define STR(s) ((WGPUStringView){ s, WGPU_STRLEN })
+
+static WGPUInstance instance;
+static WGPUAdapter adapter;
+static WGPUDevice device;
+static WGPUQueue queue;
+static WGPUSurface surface;
+/* The scene and post-processing in eight bits a channel (its alpha the cockpit's mark); the shared
+ * picture in the display's own format. */
+static WGPUTextureFormat scene_format, screen_format;
+
+#define TEXT_VERTICES (4096 * 6)
+static WGPUShaderModule text_vs, text_fs;
+static WGPURenderPipeline text_pipe;
+static WGPUBindGroup font_group;
+static WGPUBuffer text_buf;
+static WGPUBuffer pos_buf, col_buf, shade_buf, idx_buf, line_pos_buf, line_col_buf, glass_buf, block_buf;
+static uint8_t *stage;                  /* a frame's blocks */
+static uint32_t staged;
+static WGPUTextureView frame_view, frame_depth_view, atlas_view;
+/* The rendering CPU selects the postprocess per picture (frame.rs). */
+enum { DIRECT, BICUBIC };
+#ifndef CHOPPER_SCALER
+#define CHOPPER_SCALER DIRECT
+#endif
+static uint32_t scaler, output_lines;
+static WGPUTexture filtered;
+static WGPUBindGroup filtered_group;
+static WGPUShaderModule bicubic_vs, bicubic_fs;
+static WGPURenderPipeline bicubic_pipe;
+static WGPUBindGroupLayout colour_layout;
+static WGPUBindGroup smoke_group, block_group, atlas_group, frame_linear_group, frame_nearest_group;
+static WGPUPipelineLayout cast_layout, scene_layout, post_layout;
+static WGPUShaderModule smoke_vs, smoke_fs, cast_vs, flat_vs, flat_fs, receiver_vs, receiver_fs, drop_vs, drop_fs, fxaa_fs, full_vs;
+static WGPURenderPipeline line_pipe, drop_pipe, fxaa_pipe;
+
+static void need(bool ok, const char *what)
+{
+    if (!ok) {
+        fprintf(stderr, "chopper2: no %s\n", what);
+        quit(1);
+    }
+}
+
+static void on_adapter(WGPURequestAdapterStatus status, WGPUAdapter a, WGPUStringView message, void *u1, void *u2) { adapter = a; }
+static void on_device(WGPURequestDeviceStatus status, WGPUDevice d, WGPUStringView message, void *u1, void *u2) { device = d; }
+static void on_error(WGPUDevice const *d, WGPUErrorType type, WGPUStringView message, void *u1, void *u2)
+{
+    static int said;
+    if (said++ < 8) fprintf(stderr, "chopper2: WebGPU: %.*s\n", (int)(message.length > 400 ? 400 : message.length), message.data);
+}
+
+static WGPUShaderModule module_of(const char *name)
+{
+    size_t size;
+    void *code = fetchArrayBuffer(name, &size);
+    need(code != NULL, name);
+    WGPUShaderModuleDescriptor desc = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
+    WGPUShaderSourceSPIRV spirv = WGPU_SHADER_SOURCE_SPIRV_INIT;
+    spirv.codeSize = (uint32_t)(size / 4);
+    spirv.code = code;
+    desc.nextInChain = &spirv.chain;
+    WGPUShaderModule m = wgpuDeviceCreateShaderModule(device, &desc);
+    free(code);
+    need(m != NULL, name);
+    return m;
+}
+
+static WGPUBuffer buffer_make(uint64_t bytes, WGPUBufferUsage usage)
+{
+    WGPUBufferDescriptor desc = WGPU_BUFFER_DESCRIPTOR_INIT;
+    desc.usage = usage | WGPUBufferUsage_CopyDst;
+    desc.size = (bytes + 3) & ~3ull;
+    WGPUBuffer b = wgpuDeviceCreateBuffer(device, &desc);
+    need(b != NULL, "buffer");
+    return b;
+}
+
+#include "timing.h"
+
+static WGPUTexture target_texture(uint32_t w, uint32_t h, WGPUTextureFormat format)
+{
+    WGPUTextureDescriptor desc = WGPU_TEXTURE_DESCRIPTOR_INIT;
+    desc.usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding;
+    desc.size = (WGPUExtent3D){ w, h, 1 };
+    desc.format = format;
+    WGPUTexture t = wgpuDeviceCreateTexture(device, &desc);
+    need(t != NULL, "target");
+    return t;
+}
+
+static WGPUTextureView target_make(uint32_t w, uint32_t h, WGPUTextureFormat format)
+{
+    WGPUTexture t = target_texture(w, h, format);
+    WGPUTextureView view = wgpuTextureCreateView(t, NULL);
+    wgpuTextureRelease(t);
+    return view;
+}
+
+/* Group 1: a texture (binding 0) and its sampler (SAMPLER_BINDING). */
+static WGPUBindGroupLayout texture_layout(bool depth)
+{
+    WGPUBindGroupLayoutEntry e[2] = { WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT };
+    e[0].binding = 0;
+    e[0].visibility = WGPUShaderStage_Fragment;
+    /* (A depth texture is read texel by texel, never filtered.) */
+    e[0].texture.sampleType = depth ? WGPUTextureSampleType_UnfilterableFloat : WGPUTextureSampleType_Float;
+    e[0].texture.viewDimension = WGPUTextureViewDimension_2D;
+    e[1].binding = SAMPLER_BINDING;
+    e[1].visibility = WGPUShaderStage_Fragment;
+    e[1].sampler.type = depth ? WGPUSamplerBindingType_NonFiltering : WGPUSamplerBindingType_Filtering;
+    WGPUBindGroupLayoutDescriptor d = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
+    d.entryCount = 2;
+    d.entries = e;
+    return wgpuDeviceCreateBindGroupLayout(device, &d);
+}
+
+static WGPUBindGroup texture_group(WGPUBindGroupLayout layout, WGPUTextureView view, bool linear)
+{
+    WGPUSamplerDescriptor sd = WGPU_SAMPLER_DESCRIPTOR_INIT;
+    sd.addressModeU = sd.addressModeV = WGPUAddressMode_ClampToEdge;
+    sd.magFilter = sd.minFilter = linear ? WGPUFilterMode_Linear : WGPUFilterMode_Nearest;
+    WGPUBindGroupEntry e[2] = { WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT };
+    e[0].binding = 0;
+    e[0].textureView = view;
+    e[1].binding = SAMPLER_BINDING;
+    e[1].sampler = wgpuDeviceCreateSampler(device, &sd);
+    WGPUBindGroupDescriptor d = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+    d.layout = layout;
+    d.entryCount = 2;
+    d.entries = e;
+    WGPUBindGroup g = wgpuDeviceCreateBindGroup(device, &d);
+    wgpuSamplerRelease(e[1].sampler);
+    need(g != NULL, "bind group");
+    return g;
+}
+
+/* Resize only between pictures. The colour and depth targets and the
+ * two bindings that sample them change together. The shadow atlas,
+ * pipelines, HUD coordinates and display mode stay put. */
+static void scene_size(uint32_t height, uint32_t filter)
+{
+    if (scene_height == height && scaler == filter) return;
+    if (filtered_group) wgpuBindGroupRelease(filtered_group);
+    if (filtered) wgpuTextureRelease(filtered);
+    filtered_group = NULL;
+    filtered = NULL;
+    if (scene_height) {
+        wgpuBindGroupRelease(frame_linear_group);
+        wgpuBindGroupRelease(frame_nearest_group);
+        wgpuTextureViewRelease(frame_view);
+        wgpuTextureViewRelease(frame_depth_view);
+    }
+    WGPUSurfaceConfiguration config = WGPU_SURFACE_CONFIGURATION_INIT;
+    config.device = device;
+    config.format = screen_format;
+    output_size(&config.width, &config.height);
+    scene_height = height;
+    scene_width = width_at(config.width, config.height, height);
+    printf("Chopper 2: scene %ux%u, display %ux%u, HUD %ux540\n",
+           scene_width, height, config.width, config.height, zg_logical_width());
+    scaler = filter;
+    if (scaler != DIRECT) {
+        filtered = target_texture(scene_width, height, screen_format);
+        if (scaler == BICUBIC) {
+            WGPUTextureView view = wgpuTextureCreateView(filtered, NULL);
+            filtered_group = texture_group(colour_layout, view, true);
+            wgpuTextureViewRelease(view);
+        }
+    }
+    const uint32_t lines = !filtered ? height : height == 540 ? 720 : 1080;
+    config.width = width_at(config.width, config.height, lines);
+    config.height = lines;
+    printf("After FXAA: %s, picture %ux%u\n", scaler == BICUBIC ? "bicubic" : "direct", config.width, lines);
+    if (output_lines != lines) wgpuSurfaceConfigure(surface, &config);
+    output_lines = lines;
+    frame_view = target_make(scene_width, height, scene_format);
+    frame_depth_view = target_make(scene_width, height, DEPTH);
+    frame_linear_group = texture_group(colour_layout, frame_view, true);
+    frame_nearest_group = texture_group(colour_layout, frame_view, false);
+}
+
+/* Imported once by the graphics CPU. The texture is already premultiplied
+ * in linear light, and the hardware decodes its sRGB storage on sampling. */
+static WGPUBindGroup smoke_make(WGPUBindGroupLayout layout)
+{
+    size_t len;
+    void *bytes = fetchArrayBuffer("smoke.rgba", &len);
+    enum { SIDE = 128, ROWS = SIDE * 10 };
+    need(bytes && len == SIDE * ROWS * 4, "smoke.rgba");
+    WGPUTextureDescriptor desc = WGPU_TEXTURE_DESCRIPTOR_INIT;
+    desc.usage = WGPUTextureUsage_CopyDst | WGPUTextureUsage_TextureBinding;
+    desc.format = WGPUTextureFormat_RGBA8UnormSrgb;
+    desc.size = (WGPUExtent3D){ SIDE, ROWS, 1 };
+    WGPUTexture tex = wgpuDeviceCreateTexture(device, &desc);
+    need(tex != NULL, "smoke texture");
+    WGPUTexelCopyTextureInfo dst = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+    dst.texture = tex;
+    WGPUTexelCopyBufferLayout rows = WGPU_TEXEL_COPY_BUFFER_LAYOUT_INIT;
+    rows.bytesPerRow = SIDE * 4;
+    rows.rowsPerImage = ROWS;
+    wgpuQueueWriteTexture(queue, &dst, bytes, len, &rows, &desc.size);
+    free(bytes);
+    WGPUTextureView view = wgpuTextureCreateView(tex, NULL);
+    WGPUBindGroup group = texture_group(layout, view, true);
+    wgpuTextureViewRelease(view);
+    wgpuTextureRelease(tex);
+    return group;
+}
+
+/* Upload the shared R8 glyph mask once, independent of the selected language. */
+static WGPUBindGroup font_make(WGPUBindGroupLayout layout, const uint8_t *mask, uint32_t w, uint32_t h)
+{
+    WGPUTextureDescriptor desc = WGPU_TEXTURE_DESCRIPTOR_INIT;
+    desc.usage = WGPUTextureUsage_CopyDst | WGPUTextureUsage_TextureBinding;
+    desc.format = WGPUTextureFormat_R8Unorm;
+    desc.size = (WGPUExtent3D){ w, h, 1 };
+    WGPUTexture tex = wgpuDeviceCreateTexture(device, &desc);
+    need(tex != NULL, "letter mask");
+    WGPUTexelCopyTextureInfo dst = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+    dst.texture = tex;
+    WGPUTexelCopyBufferLayout rows = WGPU_TEXEL_COPY_BUFFER_LAYOUT_INIT;
+    rows.bytesPerRow = w;
+    rows.rowsPerImage = h;
+    wgpuQueueWriteTexture(queue, &dst, mask, w * h, &rows, &desc.size);
+    WGPUTextureView view = wgpuTextureCreateView(tex, NULL);
+    WGPUBindGroup group = texture_group(layout, view, true);
+    wgpuTextureViewRelease(view);
+    wgpuTextureRelease(tex);
+    return group;
+}
+
+/* ---- Pipelines ---- */
+
+/* Scene draw IDs are shared with src/frame.rs. */
+enum { K_FLAT, K_RECEIVER, K_OVERLAY, K_DECAL, K_CAST, K_LINE, K_TEXT, K_DROP, K_FXAA, K_SMOKE = 9, K_BICUBIC };
+
+static WGPUVertexAttribute attribute(WGPUVertexFormat format, uint32_t offset, uint32_t location)
+{
+    WGPUVertexAttribute a = WGPU_VERTEX_ATTRIBUTE_INIT;
+    a.format = format;
+    a.offset = offset;
+    a.shaderLocation = location;
+    return a;
+}
+
+static WGPURenderPipeline pipeline_make(int kind, int32_t units, float slope)
+{
+    /* The draw list's arrays as they are: positions in buffer 0, colours in
+     * 1, shadowed colours in 2. A drop's corner is six floats in one. */
+    WGPUVertexAttribute a[3];
+    WGPUVertexBufferLayout b[3] = { WGPU_VERTEX_BUFFER_LAYOUT_INIT, WGPU_VERTEX_BUFFER_LAYOUT_INIT, WGPU_VERTEX_BUFFER_LAYOUT_INIT };
+    size_t nb = 0;
+    WGPUShaderModule vs = flat_vs, fs = flat_fs;
+    bool depth = false, write = false, cull = false, scene = true;
+    switch (kind) {
+    case K_CAST: vs = cast_vs, fs = NULL, nb = 1, depth = write = true; break;
+    case K_FLAT: nb = 2, depth = write = cull = true; break;
+    case K_RECEIVER: vs = receiver_vs, fs = receiver_fs, nb = 3, depth = write = cull = true; break;
+    case K_OVERLAY: vs = receiver_vs, fs = receiver_fs, nb = 3, depth = cull = true; break;
+    case K_DECAL: nb = 2, depth = true; break;
+    case K_TEXT: vs = text_vs, fs = text_fs, scene = false; break;
+    case K_LINE: nb = 2, scene = false; break;
+    case K_SMOKE: vs = smoke_vs, fs = smoke_fs, nb = 3, depth = true, scene = false; break;
+    case K_DROP: vs = drop_vs, fs = drop_fs, scene = false; break;
+    case K_FXAA: vs = full_vs, fs = fxaa_fs, scene = false; break;
+    case K_BICUBIC: vs = bicubic_vs, fs = bicubic_fs, scene = false; break;
+    default: need(false, "known pipeline"); break;
+    }
+    if (kind == K_TEXT) {
+        a[0] = attribute(WGPUVertexFormat_Float32x3, 0, 0);
+        a[1] = attribute(WGPUVertexFormat_Float32x2, 12, 1);
+        a[2] = attribute(WGPUVertexFormat_Unorm8x4, 20, 2);
+        b[0].arrayStride = 24;
+        b[0].attributeCount = 3;
+        b[0].attributes = a;
+        nb = 1;
+    } else if (kind == K_DROP) {
+        a[0] = attribute(WGPUVertexFormat_Float32x4, 0, 0);
+        a[1] = attribute(WGPUVertexFormat_Float32x2, 16, 1);
+        b[0].arrayStride = 24;
+        b[0].attributeCount = 2;
+        b[0].attributes = a;
+        nb = 1;
+    } else {
+        static const WGPUVertexFormat formats[3] = { WGPUVertexFormat_Float32x3, WGPUVertexFormat_Unorm8x4, WGPUVertexFormat_Unorm8x4 };
+        for (size_t i = 0; i < nb; i++) {
+            a[i] = attribute(formats[i], 0, (uint32_t)i);
+            b[i].arrayStride = i ? 4 : 12;
+            b[i].attributeCount = 1;
+            b[i].attributes = &a[i];
+        }
+    }
+
+    WGPUColorTargetState target = WGPU_COLOR_TARGET_STATE_INIT;
+    target.format = scene || kind == K_SMOKE ? scene_format : screen_format;
+    /* Alpha in the scene is a mask used by the windscreen. Keep that
+     * channel out of the finished picture, including RGBA screenshots. */
+    if (!scene && kind != K_SMOKE)
+        target.writeMask = WGPUColorWriteMask_Red | WGPUColorWriteMask_Green | WGPUColorWriteMask_Blue;
+    WGPUBlendState over = WGPU_BLEND_STATE_INIT;
+    if (kind == K_SMOKE || kind == K_TEXT) {
+        over.color.operation = WGPUBlendOperation_Add;
+        over.color.srcFactor = WGPUBlendFactor_One;
+        over.color.dstFactor = WGPUBlendFactor_OneMinusSrcAlpha;
+        over.alpha = over.color;
+        target.blend = &over;
+    }
+    WGPUFragmentState fragment = WGPU_FRAGMENT_STATE_INIT;
+    fragment.module = fs;
+    fragment.entryPoint = STR("main");
+    fragment.targetCount = 1;
+    fragment.targets = &target;
+    WGPUDepthStencilState ds = WGPU_DEPTH_STENCIL_STATE_INIT;
+    ds.format = DEPTH;
+    ds.depthWriteEnabled = write ? WGPUOptionalBool_True : WGPUOptionalBool_False;
+    ds.depthCompare = write ? WGPUCompareFunction_Less : WGPUCompareFunction_LessEqual;
+    ds.depthBias = units;
+    ds.depthBiasSlopeScale = slope;
+
+    WGPURenderPipelineDescriptor desc = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
+    desc.layout = kind == K_CAST ? cast_layout : scene ? scene_layout : post_layout;
+    desc.vertex.module = vs;
+    desc.vertex.entryPoint = STR("main");
+    desc.vertex.bufferCount = nb;
+    desc.vertex.buffers = b;
+    if (fs) desc.fragment = &fragment;
+    if (depth) desc.depthStencil = &ds;
+    /* The meshes are wound anticlockwise from outside, and clip space here
+     * is OpenGL's way up (zg_frame turns each block's y over). */
+    desc.primitive.frontFace = CHOPPER_FRONT;
+    desc.primitive.cullMode = cull ? WGPUCullMode_Back : WGPUCullMode_None;
+    WGPURenderPipeline p = wgpuDeviceCreateRenderPipeline(device, &desc);
+    need(p != NULL, "pipeline");
+    return p;
+}
+
+/* The scene's and the casters' pipelines, by what the draw list varies. */
+static struct {
+    int kind;
+    int32_t units;
+    float slope;
+    WGPURenderPipeline pipeline;
+} pipes[64];
+static int n_pipes;
+
+static WGPURenderPipeline pipeline_of(int kind, const float bias[2])
+{
+    int32_t units = (int32_t)lroundf(bias[0]);
+    for (int i = 0; i < n_pipes; i++)
+        if (pipes[i].kind == kind && pipes[i].units == units && pipes[i].slope == bias[1]) return pipes[i].pipeline;
+    need(n_pipes < 64, "room for another pipeline");
+    pipes[n_pipes].kind = kind, pipes[n_pipes].units = units, pipes[n_pipes].slope = bias[1];
+    return pipes[n_pipes++].pipeline = pipeline_make(kind, units, bias[1]);
+}
+
+void zg_init(uint32_t atlas_size, const uint8_t *mask, uint32_t width, uint32_t height)
+{
+    instance = wgpuCreateInstance(NULL);
+    WGPURequestAdapterCallbackInfo adapter_info = WGPU_REQUEST_ADAPTER_CALLBACK_INFO_INIT;
+    adapter_info.mode = WGPUCallbackMode_AllowSpontaneous;
+    adapter_info.callback = on_adapter;
+    wgpuInstanceRequestAdapter(instance, NULL, adapter_info);
+    WGPUDeviceDescriptor device_desc = WGPU_DEVICE_DESCRIPTOR_INIT;
+    const WGPUFeatureName timestamp = WGPUFeatureName_TimestampQuery;
+    if (wgpuAdapterHasFeature(adapter, timestamp)) {
+        device_desc.requiredFeatureCount = 1;
+        device_desc.requiredFeatures = &timestamp;
+    }
+    device_desc.uncapturedErrorCallbackInfo.callback = on_error;
+    WGPURequestDeviceCallbackInfo device_info = WGPU_REQUEST_DEVICE_CALLBACK_INFO_INIT;
+    device_info.mode = WGPUCallbackMode_AllowSpontaneous;
+    device_info.callback = on_device;
+    wgpuAdapterRequestDevice(adapter, &device_desc, device_info);
+    need(device != NULL, "WebGPU device");
+    queue = wgpuDeviceGetQueue(device);
+    timer_init();
+
+    /* Keep the display mode independent of the scene's resolution. */
+    WGPUSurfaceDescriptor surface_desc = WGPU_SURFACE_DESCRIPTOR_INIT;
+    surface = wgpuInstanceCreateSurface(instance, &surface_desc);
+    scene_format = WGPUTextureFormat_RGBA8Unorm;
+    screen_format = WGPUTextureFormat_RGBA8Unorm;
+    printf("Chopper 2: RGBA8 colour, Depth32Float Z\n");
+
+    pos_buf = buffer_make(VERTICES * 12, WGPUBufferUsage_Vertex);
+    col_buf = buffer_make(VERTICES * 4, WGPUBufferUsage_Vertex);
+    shade_buf = buffer_make(VERTICES * 4, WGPUBufferUsage_Vertex);
+    idx_buf = buffer_make(INDICES * 2, WGPUBufferUsage_Index);
+    line_pos_buf = buffer_make(LINE_VERTICES * 12, WGPUBufferUsage_Vertex);
+    line_col_buf = buffer_make(LINE_VERTICES * 4, WGPUBufferUsage_Vertex);
+    text_buf = buffer_make(TEXT_VERTICES * 24, WGPUBufferUsage_Vertex);
+    glass_buf = buffer_make(GLASS_VERTICES * 24, WGPUBufferUsage_Vertex);
+    block_buf = buffer_make(BLOCKS * BLOCK_STEP, WGPUBufferUsage_Uniform);
+    stage = malloc(BLOCKS * BLOCK_STEP);
+    need(stage != NULL, "room for a frame's blocks");
+
+    /* (The atlas is half as high as it is wide, and depth alone.) */
+    atlas_view = target_make(atlas_size, atlas_size / 2, DEPTH);
+
+    /* Group 0: a draw's block, at the offset the draw gives. */
+    WGPUBindGroupLayoutEntry block = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
+    block.binding = 0;
+    block.visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
+    block.buffer.type = WGPUBufferBindingType_Uniform;
+    block.buffer.hasDynamicOffset = true;
+    WGPUBindGroupLayoutDescriptor layout_desc = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
+    layout_desc.entryCount = 1;
+    layout_desc.entries = &block;
+    WGPUBindGroupLayout block_layout = wgpuDeviceCreateBindGroupLayout(device, &layout_desc);
+    WGPUBindGroupEntry e = WGPU_BIND_GROUP_ENTRY_INIT;
+    e.binding = 0;
+    e.buffer = block_buf;
+    e.size = BLOCK_BYTES;
+    WGPUBindGroupDescriptor group_desc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+    group_desc.layout = block_layout;
+    group_desc.entryCount = 1;
+    group_desc.entries = &e;
+    block_group = wgpuDeviceCreateBindGroup(device, &group_desc);
+
+    /* Group 1: the atlas for the scene, a frame for what is drawn over one. */
+    WGPUBindGroupLayout depth_layout = texture_layout(true);
+    colour_layout = texture_layout(false);
+    WGPUBindGroupLayout both[2] = { block_layout, depth_layout };
+    WGPUPipelineLayoutDescriptor pl = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
+    pl.bindGroupLayoutCount = 2;
+    pl.bindGroupLayouts = both;
+    scene_layout = wgpuDeviceCreatePipelineLayout(device, &pl);
+    both[1] = colour_layout;
+    post_layout = wgpuDeviceCreatePipelineLayout(device, &pl);
+    /* (The casters are drawn into the atlas: they have the block alone.) */
+    pl.bindGroupLayoutCount = 1;
+    cast_layout = wgpuDeviceCreatePipelineLayout(device, &pl);
+    atlas_group = texture_group(depth_layout, atlas_view, false);
+    font_group = font_make(colour_layout, mask, width, height);
+    smoke_group = smoke_make(colour_layout);
+
+    cast_vs = module_of("cast.vert.spv");
+    flat_vs = module_of("flat.vert.spv"), flat_fs = module_of("flat.frag.spv");
+    receiver_vs = module_of("receiver.vert.spv"), receiver_fs = module_of("receiver.frag.spv");
+    drop_vs = module_of("drop.vert.spv"), drop_fs = module_of("drop.frag.spv");
+    fxaa_fs = module_of("fxaa.frag.spv");
+
+    full_vs = module_of("full.vert.spv");
+    bicubic_vs = module_of("bicubic.vert.spv"), bicubic_fs = module_of("bicubic.frag.spv");
+    smoke_vs = module_of("smoke.vert.spv"), smoke_fs = module_of("smoke.frag.spv");
+    text_vs = module_of("letters.vert.spv"), text_fs = module_of("letters.frag.spv");
+    text_pipe = pipeline_make(K_TEXT, 0, 0.0f);
+    line_pipe = pipeline_make(K_LINE, 0, 0.0f);
+    drop_pipe = pipeline_make(K_DROP, 0, 0.0f);
+    fxaa_pipe = pipeline_make(K_FXAA, 0, 0.0f);
+    bicubic_pipe = pipeline_make(K_BICUBIC, 0, 0.0f);
+    /* Record even the effects absent on the first clear day. The two
+     * shadow biases are the island's and cockpit's, in frame.rs units. */
+    const float plain[2] = {0}, overlay[2] = {-512, -1};
+    pipeline_of(K_FLAT, plain);
+    pipeline_of(K_RECEIVER, plain);
+    pipeline_of(K_OVERLAY, overlay);
+    pipeline_of(K_DECAL, overlay);
+    pipeline_of(K_SMOKE, plain);
+    pipeline_of(K_CAST, (float[2]){512, 1.5f});
+    pipeline_of(K_CAST, (float[2]){1024, 2});
+}
+
+/* The RAM at one of the frame's addresses. */
+static const void *ram(uint32_t gpu_addr)
+{
+    return (const void *)(uintptr_t)gpu_addr;
+}
+
+static void put(WGPUBuffer to, uint32_t gpu_addr, uint64_t bytes)
+{
+    if (bytes) wgpuQueueWriteBuffer(queue, to, 0, ram(gpu_addr), (bytes + 3) & ~3ull);
+}
+
+/* A block among the frame's, where a draw finds it: `words` of it given, the
+ * rest zeros. The game's clip space has y down (the GPU before's, Vulkan's);
+ * WebGPU's has y up. */
+static uint32_t block_put(const uint32_t *block, unsigned words)
+{
+    if (staged >= BLOCKS * BLOCK_STEP) return 0;
+    float *to = (float *)(stage + staged);
+    memcpy(to, block, 4 * words);
+    memset((uint8_t *)to + 4 * words, 0, BLOCK_STEP - 4 * words);
+#ifdef CHOPPER_Y_UP
+    to[1] = -to[1], to[5] = -to[5], to[9] = -to[9], to[13] = -to[13];
+#endif
+    staged += BLOCK_STEP;
+    return staged - BLOCK_STEP;
+}
+
+static void draw(WGPURenderPassEncoder pass, uint32_t indexed, uint32_t first, uint32_t count, uint32_t base)
+{
+    if (indexed)
+        wgpuRenderPassEncoderDrawIndexed(pass, count, 1, first, (int32_t)base, 0);
+    else
+        wgpuRenderPassEncoderDraw(pass, count, 1, first, 0);
+}
+
+static WGPUSurfaceTexture picture;
+
+/* Return the FIFO acquisition time separately from rendering work. */
+uint32_t zg_frame(const zg_frame_t *f, uint64_t tag, uint32_t height, uint32_t filter, bool profile)
+{
+    (void)tag, (void)profile, (void)filter;
+    Reading *reading = available_reading(tag);
+    scene_size(height, filter == DIRECT ? DIRECT : BICUBIC);
+    need(f->n_letters <= TEXT_VERTICES && f->n_vert <= VERTICES && f->n_idx <= INDICES && f->n_line <= LINE_VERTICES && f->n_glass <= GLASS_VERTICES, "room for the frame's arrays");
+    put(pos_buf, f->pos, (uint64_t)f->n_vert * 12);
+    put(col_buf, f->col, (uint64_t)f->n_vert * 4);
+    put(shade_buf, f->shade, (uint64_t)f->n_vert * 4);
+    put(idx_buf, f->idx, (uint64_t)f->n_idx * 2);
+    put(line_pos_buf, f->line_pos, (uint64_t)f->n_line * 12);
+    put(line_col_buf, f->line_col, (uint64_t)f->n_line * 4);
+    put(text_buf, f->letters, (uint64_t)f->n_letters * 24);
+    put(glass_buf, f->glass, (uint64_t)f->n_glass * 24);
+    staged = 0;
+
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(device, NULL);
+
+    /* What the sun sees. */
+    if (f->n_casts) {
+        WGPURenderPassDepthStencilAttachment ds = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
+        ds.view = atlas_view;
+        ds.depthLoadOp = WGPULoadOp_Clear;
+        ds.depthStoreOp = WGPUStoreOp_Store;
+        ds.depthClearValue = 1.0f;
+        WGPURenderPassDescriptor desc = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
+        desc.depthStencilAttachment = &ds;
+        if (reading) desc.timestampWrites = &begin_stamp;
+        WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(encoder, &desc);
+        wgpuRenderPassEncoderSetVertexBuffer(pass, 0, pos_buf, 0, WGPU_WHOLE_SIZE);
+        wgpuRenderPassEncoderSetIndexBuffer(pass, idx_buf, WGPUIndexFormat_Uint16, 0, WGPU_WHOLE_SIZE);
+        const zg_cast *now = NULL;
+        for (uint32_t i = 0; i < f->n_casts; i++) {
+            const zg_cast *c = &f->casts[i];
+            if (!now || now->bias[0] != c->bias[0] || now->bias[1] != c->bias[1])
+                wgpuRenderPassEncoderSetPipeline(pass, pipeline_of(K_CAST, c->bias));
+            if (!now || memcmp(now->viewport, c->viewport, sizeof c->viewport)) {
+                const int32_t *v = c->viewport;
+                wgpuRenderPassEncoderSetViewport(pass, (float)v[0], (float)v[1], (float)v[2], (float)v[3], 0.0f, 1.0f);
+                wgpuRenderPassEncoderSetScissorRect(pass, (uint32_t)v[0], (uint32_t)v[1], (uint32_t)v[2], (uint32_t)v[3]);
+            }
+            now = c;
+            uint32_t at = block_put(c->clip, 16);
+            wgpuRenderPassEncoderSetBindGroup(pass, 0, block_group, 1, &at);
+            draw(pass, c->indexed, c->first, c->count, c->base);
+        }
+        wgpuRenderPassEncoderEnd(pass);
+        wgpuRenderPassEncoderRelease(pass);
+    }
+
+    /* The frame. */
+    {
+        WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
+        color.view = frame_view;
+        color.loadOp = WGPULoadOp_Clear;
+        color.storeOp = WGPUStoreOp_Store;
+        color.clearValue = (WGPUColor){ f->clear[0] / 255.0, f->clear[1] / 255.0, f->clear[2] / 255.0, 0.0 };
+        /* (Its depth is the frame's own: nothing reads it after.) */
+        WGPURenderPassDepthStencilAttachment ds = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
+        ds.view = frame_depth_view;
+        ds.depthLoadOp = WGPULoadOp_Clear;
+        ds.depthStoreOp = WGPUStoreOp_Discard;
+        ds.depthClearValue = 1.0f;
+        WGPURenderPassDescriptor desc = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
+        desc.colorAttachmentCount = 1;
+        desc.colorAttachments = &color;
+        desc.depthStencilAttachment = &ds;
+        if (reading && !f->n_casts) desc.timestampWrites = &begin_stamp;
+        WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(encoder, &desc);
+        wgpuRenderPassEncoderSetVertexBuffer(pass, 0, pos_buf, 0, WGPU_WHOLE_SIZE);
+        wgpuRenderPassEncoderSetVertexBuffer(pass, 1, col_buf, 0, WGPU_WHOLE_SIZE);
+        wgpuRenderPassEncoderSetVertexBuffer(pass, 2, shade_buf, 0, WGPU_WHOLE_SIZE);
+        wgpuRenderPassEncoderSetIndexBuffer(pass, idx_buf, WGPUIndexFormat_Uint16, 0, WGPU_WHOLE_SIZE);
+        const zg_draw *now = NULL;
+        for (uint32_t i = 0; i < f->n_draws; i++) {
+            const zg_draw *d = &f->draws[i];
+            if (!now || (now->kind == K_SMOKE) != (d->kind == K_SMOKE))
+                wgpuRenderPassEncoderSetBindGroup(pass, 1, d->kind == K_SMOKE ? smoke_group : atlas_group, 0, NULL);
+            if (!now || now->kind != d->kind || now->bias[0] != d->bias[0] || now->bias[1] != d->bias[1])
+                wgpuRenderPassEncoderSetPipeline(pass, pipeline_of((int)d->kind, d->bias));
+            if (!now || now->depth[0] != d->depth[0] || now->depth[1] != d->depth[1])
+                wgpuRenderPassEncoderSetViewport(pass, 0.0f, 0.0f, (float)scene_width, (float)scene_height, d->depth[0], d->depth[1]);
+            now = d;
+            uint32_t at = block_put(d->block, BLOCK_WORDS);
+            wgpuRenderPassEncoderSetBindGroup(pass, 0, block_group, 1, &at);
+            draw(pass, d->indexed, d->first, d->count, d->base);
+        }
+        wgpuRenderPassEncoderEnd(pass);
+        wgpuRenderPassEncoderRelease(pass);
+    }
+
+    /* Its edges blended, the drops on the windscreen (lenses over the frame
+     * as it was drawn) and the HUD over it, sharp. */
+    picture = (WGPUSurfaceTexture)WGPU_SURFACE_TEXTURE_INIT;
+    double before = performanceNow();
+    wgpuSurfaceGetCurrentTexture(surface, &picture);
+    uint32_t acquired = (uint32_t)((performanceNow() - before) * 1000);
+    WGPUTextureView to = NULL;
+    if (picture.status == WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal) {
+        to = wgpuTextureCreateView(filtered ? filtered : picture.texture, NULL);
+        WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
+        color.view = to;
+        color.loadOp = WGPULoadOp_Clear;
+        color.storeOp = WGPUStoreOp_Store;
+        WGPURenderPassDescriptor desc = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
+        desc.colorAttachmentCount = 1;
+        desc.colorAttachments = &color;
+        color.clearValue.a = 1.0;
+        if (reading && !filtered) desc.timestampWrites = &end_stamp;
+        WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(encoder, &desc);
+        uint32_t at = 0;
+        wgpuRenderPassEncoderSetPipeline(pass, fxaa_pipe);
+        wgpuRenderPassEncoderSetBindGroup(pass, 0, block_group, 1, &at);
+        wgpuRenderPassEncoderSetBindGroup(pass, 1, frame_linear_group, 0, NULL);
+        wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+        if (f->n_glass) {
+            at = block_put(f->glass_block, BLOCK_WORDS);
+            wgpuRenderPassEncoderSetPipeline(pass, drop_pipe);
+            wgpuRenderPassEncoderSetBindGroup(pass, 0, block_group, 1, &at);
+            wgpuRenderPassEncoderSetBindGroup(pass, 1, frame_nearest_group, 0, NULL);
+            wgpuRenderPassEncoderSetVertexBuffer(pass, 0, glass_buf, 0, WGPU_WHOLE_SIZE);
+            wgpuRenderPassEncoderDraw(pass, f->n_glass, 1, 0, 0);
+        }
+        if (filtered) {
+            /* The lenses read the scene in pixel coordinates. Enlarge
+             * after them so text and line work stay sharp. */
+            wgpuRenderPassEncoderEnd(pass);
+            wgpuRenderPassEncoderRelease(pass);
+            at = 0;
+            wgpuTextureViewRelease(to);
+            color.view = to = wgpuTextureCreateView(picture.texture, NULL);
+            if (reading) desc.timestampWrites = &end_stamp;
+            pass = wgpuCommandEncoderBeginRenderPass(encoder, &desc);
+            wgpuRenderPassEncoderSetPipeline(pass, bicubic_pipe);
+            wgpuRenderPassEncoderSetBindGroup(pass, 0, block_group, 1, &at);
+            wgpuRenderPassEncoderSetBindGroup(pass, 1, filtered_group, 0, NULL);
+            wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+            wgpuRenderPassEncoderSetBindGroup(pass, 0, block_group, 1, &at);
+        }
+        if (f->n_line) {
+            at = block_put(f->line_block, BLOCK_WORDS);
+            wgpuRenderPassEncoderSetPipeline(pass, line_pipe);
+            wgpuRenderPassEncoderSetBindGroup(pass, 0, block_group, 1, &at);
+            wgpuRenderPassEncoderSetBindGroup(pass, 1, frame_nearest_group, 0, NULL);
+            wgpuRenderPassEncoderSetVertexBuffer(pass, 0, line_pos_buf, 0, WGPU_WHOLE_SIZE);
+            wgpuRenderPassEncoderSetVertexBuffer(pass, 1, line_col_buf, 0, WGPU_WHOLE_SIZE);
+            wgpuRenderPassEncoderDraw(pass, f->n_line, 1, 0, 0);
+        }
+        if (f->n_letters) {
+            wgpuRenderPassEncoderSetPipeline(pass, text_pipe);
+            wgpuRenderPassEncoderSetBindGroup(pass, 1, font_group, 0, NULL);
+            wgpuRenderPassEncoderSetVertexBuffer(pass, 0, text_buf, 0, WGPU_WHOLE_SIZE);
+            wgpuRenderPassEncoderDraw(pass, f->n_letters, 1, 0, 0);
+        }
+        wgpuRenderPassEncoderEnd(pass);
+        wgpuRenderPassEncoderRelease(pass);
+    } else {
+        picture.texture = NULL;
+    }
+
+    /* The blocks, before the commands that read them. */
+    if (!staged) staged = BLOCK_STEP;
+    wgpuQueueWriteBuffer(queue, block_buf, 0, stage, staged);
+    if (reading && to) {
+        wgpuCommandEncoderResolveQuerySet(encoder, queries, 0, 2, resolved, 0);
+        wgpuCommandEncoderCopyBufferToBuffer(encoder, resolved, 0, reading->buffer, 0, 16);
+    }
+    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
+    wgpuQueueSubmit(queue, 1, &commands);
+    if (reading && to) read_timing(reading, tag);
+    wgpuCommandBufferRelease(commands);
+    wgpuCommandEncoderRelease(encoder);
+    if (to) wgpuTextureViewRelease(to);
+    return acquired;
+}
+
+
+/* Shows what zg_frame drew. The frame's arrays were copied as it was drawn:
+ * there is nothing to wait for (the mark has always passed). */
+uint32_t zg_present(void)
+{
+    if (picture.texture) {
+        wgpuSurfacePresent(surface);
+        wgpuTextureRelease(picture.texture);
+        picture.texture = NULL;
+    }
+    wgpuInstanceProcessEvents(instance);
+    return 0;
+}
+
+int zg_passed(uint32_t mark)
+{
+    (void)mark;
+    return 1;
+}

@@ -1,0 +1,12 @@
+[package]
+name = "sues-rapier"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+sues-rapier-abi = { path = "../sues-rapier-abi" }
+rapier2d = { version = "=0.36.1", features = ["serde-serialize", "enhanced-determinism", "debug-render", "fem", "solver-bounds-checks"] }
+rapier3d = { version = "=0.36.1", features = ["serde-serialize", "enhanced-determinism", "debug-render", "fem", "solver-bounds-checks"] }
+arc-swap = "1"
+bytemuck = "1"
+postcard = { version = "1", default-features = false, features = ["use-std"] }

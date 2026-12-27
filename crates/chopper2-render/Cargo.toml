@@ -1,0 +1,22 @@
+[package]
+name = "chopper2-render"
+description = "Chopper 2's renderer: what to draw, worked out on the CPU (forked from chopperfpga's chopper-render)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = ["std"]
+# Without `std`: `nostd`, for a console with no operating system (Zeus).
+std = ["chopper-world/std"]
+nostd = ["dep:chopper-nostd", "chopper-world/nostd"]
+
+[dependencies]
+chopper-text = { path = "../chopper-text" }
+serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
+chopper-world = { path = "../chopper-world", default-features = false }
+chopper-nostd = { path = "../chopper-nostd", optional = true }
+
+[lints]
+workspace = true

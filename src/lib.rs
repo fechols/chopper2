@@ -1,0 +1,99 @@
+//! Chopper 2 on Zeus 2. One WASM instance per Turbo rank.
+extern crate alloc;
+
+/// The C library's heap, which the C half of the cartridge shares.
+struct Heap;
+unsafe extern "C" {
+    fn aligned_alloc(align: usize, size: usize) -> *mut u8;
+    fn free(p: *mut u8);
+}
+unsafe impl std::alloc::GlobalAlloc for Heap {
+    unsafe fn alloc(&self, l: std::alloc::Layout) -> *mut u8 {
+        unsafe { aligned_alloc(l.align().max(16), l.size().next_multiple_of(l.align().max(16))) }
+    }
+    unsafe fn dealloc(&self, p: *mut u8, _: std::alloc::Layout) {
+        unsafe { free(p) }
+    }
+}
+#[global_allocator]
+static HEAP: Heap = Heap;
+use std::fmt::Write;
+
+mod aircraft;
+mod baked;
+mod frame;
+mod island;
+mod messages;
+mod physics;
+mod play;
+mod road;
+mod solver;
+mod sound;
+mod world_file;
+pub use sues_rapier::abi as rapier2d;
+pub use sues_rapier::abi as rapier3d;
+
+unsafe extern "C" {
+    fn log_line(ptr: *const u8, n: usize);
+    fn micros() -> f64;
+    fn role() -> u32;
+    fn roles() -> u32;
+    fn quit(code: i32) -> !;
+}
+
+pub struct Console;
+impl Write for Console {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        unsafe { log_line(s.as_ptr(), s.len()) };
+        Ok(())
+    }
+}
+#[macro_export]
+macro_rules! println {
+    ($($arg:tt)*) => {{
+        use std::fmt::Write as _;
+        let _ = writeln!($crate::Console, $($arg)*);
+    }};
+}
+fn light_island(field: &mut chopper_world::Heightfield, _: chopper_world::math::Vec3) {
+    field.apply_shadow_mask(include_bytes!(concat!(env!("OUT_DIR"), "/shadows.bin")));
+}
+pub fn time_us() -> u64 {
+    unsafe { micros() as u64 }
+}
+pub fn cpu_id() -> u32 {
+    unsafe { role() }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn languages() -> *mut u8 {
+    static mut LANG: [u8; 128] = [0; 128];
+    (&raw mut LANG).cast()
+}
+pub fn cpu_count() -> u32 {
+    unsafe { roles() }
+}
+pub fn power_off(code: i32) -> ! {
+    unsafe { quit(code) }
+}
+pub fn sleep_ms(ms: u32) {
+    unsafe extern "C" { fn render_delay(ms: u32); }
+    unsafe { render_delay(ms) }
+}
+pub fn gpu_addr<T>(p: *const T) -> u32 {
+    p as u32
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn start(last_provoking_vertex: bool) {
+    std::panic::set_hook(Box::new(|e| {
+        let _ = writeln!(Console, "Worker {}: {e}", cpu_id());
+    }));
+    if option_env!("CHOPPER_SCENARIO") == Some("audio") {
+        assert_eq!(cpu_count(), 1, "run the audio check with --ranks 1");
+        sound::check_library();
+        power_off(0);
+    } else if cpu_id() == 1 {
+        play::display::init(last_provoking_vertex)
+    } else {
+        play::run(&mut Console);
+    }
+}

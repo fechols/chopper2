@@ -1,0 +1,23 @@
+[package]
+name = "chopper-world"
+description = "Chopper's island: generation, heightfield, terrain meshes and level of detail (no GL)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = ["std"]
+# Without `std`: `nostd`, for a console with no operating system (Zeus). The glTF models are then
+# not read (`models` takes them baked), and what rayon spreads over the cores runs on one.
+std = ["dep:rayon", "dep:gltf"]
+nostd = ["dep:chopper-nostd"]
+
+[dependencies]
+serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
+rayon = { version = "1", optional = true }
+gltf = { version = "1", default-features = false, features = ["utils", "names"], optional = true }
+chopper-nostd = { path = "../chopper-nostd", optional = true }
+
+[lints]
+workspace = true

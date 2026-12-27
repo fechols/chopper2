@@ -1,0 +1,13 @@
+[package]
+name = "chopper-text"
+description = "Chopper 2 cockpit language and pre-shaped font catalog"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+unicode-bidi = { version = "0.3", default-features = false, features = ["hardcoded-data"] }
+
+[lints]
+workspace = true

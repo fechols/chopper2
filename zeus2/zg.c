@@ -19,6 +19,7 @@
 
 #include <web.h>
 #include <webgpu/webgpu.h>
+#include <webgpu_ext.h>
 #include "await.h"
 
 _Noreturn void quit(int code);
@@ -236,12 +237,67 @@ static WGPUBindGroup texture_group(WGPUBindGroupLayout layout, WGPUTextureView v
     return g;
 }
 
+/* The picture's height once the scene is `height` lines, enlarged or not. */
+static uint32_t picture_lines(uint32_t height, uint32_t filter)
+{
+    return filter == DIRECT ? height : height == 540 ? 720 : 1080;
+}
+
+/* A surface of another size is made ready off this thread, which a
+ * synchronous change holds for some refreshes (25 to 45 ms on a Raspberry
+ * Pi 5): just when the game has lowered its detail for a late picture.
+ * True once the surface has `lines`. Until then the pictures go on at the
+ * size before. A refused request is made again the old way. */
+static WebPromise surface_pending;
+static bool surface_lines(uint32_t lines, const WGPUSurfaceConfiguration *config)
+{
+    static uint32_t pending_lines;
+#define pending surface_pending
+    if (output_lines == lines && !pending) return true;
+    /* The first has nothing to draw to meanwhile. */
+    if (!output_lines) {
+        wgpuSurfaceConfigure(surface, config);
+        output_lines = lines;
+        return true;
+    }
+    if (!pending) {
+        pending = webSurfaceConfigureAsync(surface, config);
+        pending_lines = lines;
+        return false;
+    }
+    const WebPromiseState state = webPromiseGetState(pending);
+    if (state == WEB_PENDING) return false;
+    webPromiseRelease(pending);
+    pending = 0;
+    if (state == WEB_FULFILLED) output_lines = pending_lines;
+    if (output_lines == lines) return true;
+    /* Refused, or the game has since asked for another size. */
+    if (state == WEB_FULFILLED) return surface_lines(lines, config);
+    wgpuSurfaceConfigure(surface, config);
+    output_lines = lines;
+    return true;
+#undef pending
+}
+
 /* Resize only between pictures. The colour and depth targets and the
  * two bindings that sample them change together. The shadow atlas,
  * pipelines, HUD coordinates and display mode stay put. */
 static void scene_size(uint32_t height, uint32_t filter)
 {
-    if (scene_height == height && scaler == filter) return;
+    /* (A request the game has gone back on is still seen to its end:
+     * the surface it made must not stay.) */
+    const bool same = scene_height == height && scaler == filter;
+    if (same && !surface_pending) return;
+    WGPUSurfaceConfiguration config = WGPU_SURFACE_CONFIGURATION_INIT;
+    config.device = device;
+    config.format = screen_format;
+    output_size(&config.width, &config.height);
+    const uint32_t display_width = config.width, display_height = config.height;
+    const uint32_t lines = picture_lines(height, filter);
+    config.width = width_at(display_width, display_height, lines);
+    config.height = lines;
+    /* The targets change with the surface, not before it. */
+    if (!surface_lines(lines, &config) || same) return;
     if (filtered_group) wgpuBindGroupRelease(filtered_group);
     if (filtered) wgpuTextureRelease(filtered);
     filtered_group = NULL;
@@ -252,14 +308,10 @@ static void scene_size(uint32_t height, uint32_t filter)
         wgpuTextureViewRelease(frame_view);
         wgpuTextureViewRelease(frame_depth_view);
     }
-    WGPUSurfaceConfiguration config = WGPU_SURFACE_CONFIGURATION_INIT;
-    config.device = device;
-    config.format = screen_format;
-    output_size(&config.width, &config.height);
     scene_height = height;
-    scene_width = width_at(config.width, config.height, height);
+    scene_width = width_at(display_width, display_height, height);
     printf("Chopper 2: scene %ux%u, display %ux%u, HUD %ux540\n",
-           scene_width, height, config.width, config.height, zg_logical_width());
+           scene_width, height, display_width, display_height, zg_logical_width());
     scaler = filter;
     if (scaler != DIRECT) {
         filtered = target_texture(scene_width, height, screen_format);
@@ -269,12 +321,7 @@ static void scene_size(uint32_t height, uint32_t filter)
             wgpuTextureViewRelease(view);
         }
     }
-    const uint32_t lines = !filtered ? height : height == 540 ? 720 : 1080;
-    config.width = width_at(config.width, config.height, lines);
-    config.height = lines;
     printf("After FXAA: %s, picture %ux%u\n", scaler == BICUBIC ? "bicubic" : "direct", config.width, lines);
-    if (output_lines != lines) wgpuSurfaceConfigure(surface, &config);
-    output_lines = lines;
     frame_view = target_make(scene_width, height, scene_format);
     frame_depth_view = target_make(scene_width, height, DEPTH);
     frame_linear_group = texture_group(colour_layout, frame_view, true);

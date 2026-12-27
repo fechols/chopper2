@@ -1,73 +1,60 @@
-# Chopper 2
+# CHOPPER 2
 
-Fly a helicopter over a living island, carry squads and supplies, and respond to radio calls as control of the island changes. The flight model runs at 120 Hz and the world updates at 60 Hz.
+*For the [Zeus 2 Retro Game Console](https://github.com/fechols/zeus2)*
 
-Chopper 2 is a [Zeus 2](https://github.com/fechols/zeus2) Turbo cartridge. Each Turbo rank has its own WASM instance with a private 4 GiB address space. Memory grows on demand and all ranks share the console's physical memory budget. The game adapts to the ranks available, including a single rank.
+### *THEY'RE CALLING FOR AIR SUPPORT. YOU'RE IT!*
 
-## Build and play
+---
 
-Use matching Zeus 2 SDK and player builds from [commit b40f0aa](https://github.com/fechols/zeus2/commit/b40f0aa67af80d7e5e5c90eaf038279affab9dcb) or later. The SDK header must provide `WADecodePromise` and the player must implement the corresponding audio calls. Older releases that only decode synchronously cannot play this cartridge.
+**08:22 HOURS. SOMEWHERE OVER THE ISLAND.**
 
-1. Check out Zeus 2 next to this repository as `../zeus2`. Follow its build instructions and run `cargo build --locked --release -p zeus2 -p zeus-cart` there.
-2. Install Rust with rustup, [WASI SDK 35](https://github.com/WebAssembly/wasi-sdk/releases), Python 3.10 or later, and the Vulkan SDK tools `glslc` and `spirv-val`. Set `WASI_SDK` if you installed it outside the Zeus 2 SDK's default location.
-3. Run the commands below from this directory on Linux or in Git Bash in a Visual Studio developer environment on Windows.
+You're flying at 460 feet. Eight missiles hang beneath your wings. A summer thunderstorm is rolling in from the west, and the voice crackling over your radio has some very bad news.
 
-```sh
-rustup toolchain install nightly-2026-11-09 --component rust-src
-sh zeus2/build.sh
-../zeus2/target/release/zeus2 build-zeus2/chopper2.zcart
-```
+The enemy is advancing on Chardon. Your reinforcements are waiting at Factory Marlin. And there's a mountain between them.
 
-Set `ZEUS2` to use another SDK checkout or `ZEUS_BIN` to select another directory containing `zeus2` and `zeus-cart`. The build bakes the island, compiles the shaders, packs the cartridge and validates it. The required art, speech, fonts and music are in ordinary Git files. No audio encoder is needed to build the game.
+You could swing around the coast and come in low over the water. Or you could take her straight over the top and give every enemy gunner in the valley a crack at you.
 
-## Controls
+*It's your decision, Captain.*
 
-| Action | Keyboard | Controller |
-| --- | --- | --- |
-| Fly and bank | W S A D | Left stick |
-| Turn and change altitude | Z C and R F | Right stick |
-| Gun, missile, focus | Space, Shift, Ctrl | RT, RB, LT |
-| Accept, skip, repeat radio message | E, Q, Tab | A, B, X |
-| Cruise hold, autopilot | H, Backspace | Left stick click, Y |
-| Night vision | N | Right stick click |
-| Cockpit map | M | LB + B |
-| Time trial, deck start | T, G | LB + X, LB + Y |
-| Pause and settings | P | Start |
+In **CHOPPER 2**, an entire war is being fought beneath you. Trucks carry supplies between villages. Soldiers advance across country. Factories produce vital war materials. Civilians flee approaching danger. And every minute you spend in the air changes the course of the battle.
 
-Use the pause menu to change the language, frame rate or radio speech. Settings persist between flights.
+You'll fly combat missions, ferry troops, deliver supplies and defend friendly installations. You'll learn to fly by instruments, fight in darkness and bring a damaged helicopter home through a raging storm.
 
-## Audio
+And somewhere along the way, you'll discover that the most difficult maneuver in combat aviation is knowing when to land.
 
-The score uses **20 stereo recordings** at 48 kHz, encoded as 256 kbps Opus. Each of ten themes has two takes. Flight shuffles the first six themes. Last Stand plays when your side holds less than a quarter of the occupied sites. A win plays Victory followed by Federation. A loss plays Horror. Ending music can finish across the automatic restart.
+## AN ENTIRE WORLD IN ONE CARTRIDGE!
 
-The radio builds sentences from **1,142 English clips** in 48 kHz mono Opus. See the [speech index](assets/voice/index.txt) for the transcripts. The build checks the index against both the game's vocabulary and the files on disk.
+- **SPECTACULAR 3-D GRAPHICS!** Fly anywhere over a vast, fully modeled island of mountains, forests, rivers, villages and military installations.
+- **YOU ARE IN THE COCKPIT!** Working instruments, illuminated warning lamps, a moving map and a computerized tactical display.
+- **REALISTIC FLIGHT SIMULATION!** Experience the effects of wind, momentum, banking, altitude and engine power.
+- **A LIVING, BREATHING ISLAND!** Hundreds of inhabitants and thousands of wild animals go about their daily lives.
+- **A WAR WITH A MIND OF ITS OWN!** Independent armies fight for territory and supplies. No two campaigns need ever be alike!
+- **DIGITIZED SPEECH!** Over 1,100 voice segments bring your radio to life with orders, reports from the front and breaking news.
+- **DAY AND NIGHT OPERATIONS!** Watch the sun set from your cockpit, then switch on your night-vision equipment.
+- **CHANGING WEATHER!** Rain, lightning, thunder, fog and shifting winds put your flying skills to the ultimate test.
+- **STEREOPHONIC SOUND!** Hear the whine of your turbine, the pounding of your rotor blades and the distant rumble of battle.
+- **A COMPLETE MUSICAL SCORE!** Twenty original stereo recordings that change with the fortunes of war.
+- **AUTOMATIC PILOT!** Let the computer show you how it's done, then take the controls yourself.
+- **SPECIAL TIME TRIAL COURSE!** Race against the clock to prove you're the island's finest helicopter pilot!
 
-Rank 2 mixes the sound when at least three ranks are available. Otherwise rank 0 handles it. Zeus 2 decodes the music and radio asynchronously on a native thread that the OS schedules independently. Web Audio schedules the clips and lowers the music and effects during speech. The mixer synthesizes the rotor, turbine, weather, island sounds and SID effects as you fly.
+---
 
-The packer splits each recording into independently decodable Ogg streams of about half a second. It copies the Opus packets and includes 80 ms of pre-roll at interior boundaries. The player discards that pre-roll and schedules each section on the same audio clock. Only a few seconds of decoded music are needed at a time.
+### *The enemy has an army.*
+### *You've got a helicopter.*
 
-## Checks
+## **EVEN ODDS.**
 
-Run the ordinary build first. The headless tests use a Vulkan device and temporary saves. Run timing tests on an idle machine.
+---
 
-```sh
-cargo test --locked --workspace --exclude chopper2 --lib
-python3 zeus2/check.py smoke
-python3 zeus2/check.py ranks
+**CHOPPER 2**<br>
+*For the Zeus 2 Retro Game Console*<br>
+**32-BIT TURBO CARTRIDGE • ONE PLAYER • FULL COLOR • STEREO SOUND**<br>
+Keyboard or Game Controller
 
-CHOPPER_SCENARIO=audio sh zeus2/build.sh
-python3 zeus2/check.py audio
+*All speech, music and scenery contained within the cartridge. No additional equipment required.*
 
-CHOPPER_SCENARIO=physics sh zeus2/build.sh
-python3 zeus2/check.py physics
+---
 
-CHOPPER_SCENARIO=integration sh zeus2/build.sh
-CHOPPER_SCENARIO=delay sh zeus2/build.sh
-python3 zeus2/check.py integration
-```
+**Retro by design.** Zeus 2 accepts only 32-bit WebAssembly (WASM) games. Turbo lets Chopper 2 use several CPU cores, but each game instance still has a 32-bit address space.
 
-The audio check decodes every radio clip and music section in the player. Integration compares the same inputs at 30, 60 and 120 FPS, then tests a slow renderer with a separate presentation rank. Reports, logs and screenshots go to `build-zeus2/`.
-
-## License
-
-See [LICENSE](LICENSE) and [credits and third-party notices](THIRD-PARTY.md).
+**[Flight manual](MANUAL.md)** · [Build and play](MANUAL.md#build-and-play) · [Controls](MANUAL.md#controls) · [Credits](THIRD-PARTY.md) · [License](LICENSE)

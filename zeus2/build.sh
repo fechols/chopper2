@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run from Git Bash in a VS developer shell, or on Linux. See README.md.
+# Run from Git Bash in a VS developer shell, or on Linux. See MANUAL.md.
 set -eu
 cd "$(dirname "$0")/.."
 : "${ZEUS2:=$PWD/../zeus2}"

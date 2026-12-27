@@ -1,3 +1,5 @@
+![Chopper 2 cockpit at 460 feet in heavy rain, with lightning striking the ridge left of the mountain pass](docs/cockpit.png)
+
 # CHOPPER 2
 
 *For the [Zeus 2 Retro Game Console](https://github.com/fechols/zeus2)*

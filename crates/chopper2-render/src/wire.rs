@@ -302,7 +302,8 @@ mod tests {
         assert!(w.col[0][0] > w.col[0][1] && w.col[24][1] > w.col[24][0], "{:?} {:?}", w.col[0], w.col[24]);
         w.draw(&mut list, 0.25);
         let d = list.draws.last().unwrap();
-        assert!(d.kind == Kind::Wire && !d.fog && d.mark && d.depth == (0.25, 1.0 - NEARER));
+        let s = list.state(d);
+        assert!(d.kind == Kind::Wire && !s.fog && s.mark && s.depth == (0.25, 1.0 - NEARER));
         // More than the budget: no more than it. The scenery's lines only near by.
         w.build(&terrain, &[], &units, eye, &fr, 1.0, false, 0.0, |_| {});
         assert_eq!(w.segments, MOST);

@@ -20,6 +20,8 @@ layout(set = 0, binding = 0, std140) uniform Push {
     vec4 lit_up;     // the world's up; a: the draw's origin's height over the sea
     vec4 lit_light;  // ambient, the sun's share, 1 if snow lies on it, 1 if lying fog covers it
     vec4 lit_glow;   // a lamp's own colour; a: how much it shines
+    vec4 lit_far;    // the eye's x and z, and how far from it the trees are dense: a part of the horizon's
+                     //   (part.vert) is not drawn nearer than its own share of that
 #endif
 } pc;
 

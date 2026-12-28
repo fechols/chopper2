@@ -393,9 +393,10 @@ mod tests {
             assert_eq!((lamps.len(), list.draws.len()), (7, 7));
             for (d, k) in list.draws.iter().zip(lamps) {
                 assert_eq!(d.kind, Kind::Lit);
-                assert_eq!(d.lit.glow, [LAMP_ON[k][0], LAMP_ON[k][1], LAMP_ON[k][2], level]);
+                let lit = list.state(d).lit;
+                assert_eq!(lit.glow, [LAMP_ON[k][0], LAMP_ON[k][1], LAMP_ON[k][2], level]);
                 // (The dark cabin's light, with no sun.)
-                assert!(d.lit.light[0] > 0.0 && d.lit.light[1] == 0.0);
+                assert!(lit.light[0] > 0.0 && lit.light[1] == 0.0);
             }
         }
         // Nothing was put on the GPU again after the first frame.

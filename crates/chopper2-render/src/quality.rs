@@ -25,6 +25,62 @@ pub struct Quality {
     pub caster_range: f32,
     pub casters: usize,
     pub wind_range: f32,
+    /// How many times as far as its usual distance each thing is drawn (`reach`): 1 unless the frame
+    /// has time to spare, and then as much as keeps it within its time.
+    pub reach: f32,
+}
+
+/// How far the draw distance may grow. Nothing but the frame's time holds it back, short of where a
+/// thing cannot be seen at all: past the clear sky's fog, or smaller than a pixel of a 1080-line
+/// picture. These are those distances, in metres. The game hands the renderer what is within them; the
+/// renderer draws what is within the frame's reach.
+pub mod reach {
+    /// Where the clear sky's fog ends (`scene::Atmosphere`): buildings, boats, buses, whales, the
+    /// scenery and the units are seen to here.
+    pub const FOG: f32 = 9000.0;
+    /// A person, a bird, a small animal: under a pixel beyond.
+    pub const PERSON: f32 = 1800.0;
+    /// A fish.
+    pub const FISH: f32 = 500.0;
+    /// Cattle, cars and other bodies their size.
+    pub const BODY: f32 = 4500.0;
+    /// A camp's tents and lorries.
+    pub const CAMP: f32 = 6000.0;
+    /// The most the budget asks for, in times the usual distance: what takes the least detail's trees
+    /// (seen to 600 m) to the fog.
+    pub const MAX: f32 = 15.0;
+    /// Trees are dense (every one drawn, each patch's crowns vertices kept on the GPU) to `DENSE` of
+    /// their usual distance, times the reach as far as `TREES`. (Under 1 the forests of the middle
+    /// distance are a little thinner; the horizon's trees cost too little to need paying for so.) Beyond that, to the fog, stand the
+    /// horizon's: a share of each forest's trees and each mountain's rocks, each a small solid shape
+    /// drawn by instancing, so that a far forest keeps its outline whatever the frame can afford.
+    pub const DENSE: f32 = 1.0;
+    pub const TREES: f32 = 2.0;
+    /// The share of the trees beyond the dense ones that stand at the usual reach, and of the rocks,
+    /// the largest first. It grows as the reach's square, to all of them at about 2.6 times it: how
+    /// dense the horizon is is what spare time buys first. (At three in ten always, the usual detail
+    /// was 11 to 14 ms of the Pi 5's GPU over forest, and gave way.)
+    pub const SPARSE: f32 = 0.15;
+    pub const ROCKS: f32 = 0.20;
+    /// From how far off a block of the horizon is drawn as triangles that face the eye, metres.
+    pub const FLAT: f32 = 2500.0;
+    /// Near scenery models (more faces each), in times their usual distance.
+    pub const NEAR: f32 = 2.0;
+    /// The frame's work as a share of its time (millionths) under which the reach grows, and over
+    /// which it shrinks (`limits`); between the two it stays, and the distance does not hunt.
+    ///
+    /// At 30 frames a second the work is the render thread's and the GPU's together (the GPU starts
+    /// when the thread is done), and the limits are 21 and 24.5 ms of a frame's 33.3: on the Pi 5 no
+    /// half-second window lost a frame under 22 ms of it, one in seven did at 24 to 26, one in three
+    /// at 26 to 28. At 60 it is the busier of the two, and they are 9.5 and 11.5 ms of 16.7: one
+    /// window in a hundred loses a frame at 7 to 9 ms of the GPU, one in seven at 10 to 11.
+    pub const GROW: u64 = 630_000;
+    pub const SHRINK: u64 = 735_000;
+    pub const GROW_60: u64 = 570_000;
+    pub const SHRINK_60: u64 = 690_000;
+    pub fn limits(sixty: bool) -> (u64, u64) {
+        if sixty { (GROW_60, SHRINK_60) } else { (GROW, SHRINK) }
+    }
 }
 
 impl Default for Quality {
@@ -57,6 +113,7 @@ impl Detail {
             caster_range,
             casters,
             wind_range,
+            reach: 1.0,
         }
     }
 }
@@ -115,6 +172,9 @@ pub enum Decision {
     Gpu,
     Both,
     Spare,
+    /// The draw distance grew, or shrank (before any detail is given up).
+    Further,
+    Nearer,
     LowerResolution,
     RestoreResolution,
     DisableBicubic,
@@ -168,6 +228,17 @@ pub struct FrameBudget {
     good_us: u64,
     probation_us: u64,
     cooldown_us: u64,
+    /// The draw distance (`Quality::reach`), the most it may be (1: it never grows) and how long it
+    /// is left alone after it shrank.
+    reach: f32,
+    reach_max: f32,
+    reach_hold_us: u64,
+    /// A distance that proved too far, and how long it is not tried again.
+    reach_limit: f32,
+    reach_limit_us: u64,
+    /// How many steps up in detail in a row were taken back: each makes the next wait twice as long
+    /// (a step that fails costs a few frames).
+    failed: u32,
 }
 
 impl Default for FrameBudget {
@@ -207,6 +278,12 @@ impl FrameBudget {
             good_us: 0,
             probation_us: 0,
             cooldown_us: 0,
+            reach: 1.0,
+            reach_max: 1.0,
+            reach_hold_us: 0,
+            reach_limit: f32::MAX,
+            reach_limit_us: 0,
+            failed: 0,
         }
     }
 
@@ -221,11 +298,24 @@ impl FrameBudget {
 
     pub fn quality(&self) -> Quality {
         let to = self.tier.profile();
-        if self.transition_us >= 500_000 || self.from.tier == self.tier {
+        let q = if self.transition_us >= 500_000 || self.from.tier == self.tier {
             to
         } else {
             self.from.blend(to, self.transition_us as f32 / 500_000.)
-        }
+        };
+        Quality { reach: self.reach, ..q }
+    }
+
+    /// Lets the draw distance grow to `max` times the usual while the frame has time to spare.
+    pub fn with_reach(mut self, max: f32) -> Self {
+        self.reach_max = max.max(1.0);
+        self
+    }
+
+    /// Starts the draw distance at `reach` times the usual, not at 1 (a still to be compared).
+    pub fn reaching(mut self, reach: f32) -> Self {
+        self.reach = reach.clamp(1.0, self.reach_max);
+        self
     }
 
     /// Enable scaling on Zeus. Start FSR1 at 540 -> 720, the measured
@@ -277,8 +367,16 @@ impl FrameBudget {
                 generation: self.generation + 1,
                 gpu_available: self.gpu_available,
                 interval_fallback: self.interval_fallback,
+                reach_max: self.reach_max,
+                reach: self.reach,
                 ..Self::new(rate).with_render_height(self.full_height)
             };
+            // (Where the distance takes up the spare time, a slower picture rate starts at the usual
+            // detail too: the time it gives goes to how far is drawn, and more detail waits for that.)
+            if self.reach_max > 1.0 {
+                self.tier = Quality::default().tier;
+                self.from = self.tier.profile();
+            }
         }
         if paused {
             self.reset();
@@ -335,7 +433,10 @@ impl FrameBudget {
             self.missed = false;
             self.over = false;
         }
-        self.cooldown_us = if failed || limited { 10_000_000 } else { 5_000_000 };
+        if failed {
+            self.failed += 1;
+        }
+        self.cooldown_us = if failed { 10_000_000 << (self.failed - 1).min(4) } else if limited { 10_000_000 } else { 5_000_000 };
         self.probation_us = 0;
         // Do not interpolate through an oversized scene for half a second.
         if limited {
@@ -357,8 +458,17 @@ impl FrameBudget {
             return None;
         }
         self.transition_us = (self.transition_us + dt).min(500_000);
+        if self.probation_us > 0 && self.probation_us <= dt {
+            // The step up held.
+            self.failed = 0;
+        }
         self.probation_us = self.probation_us.saturating_sub(dt);
         self.cooldown_us = self.cooldown_us.saturating_sub(dt);
+        self.reach_hold_us = self.reach_hold_us.saturating_sub(dt);
+        self.reach_limit_us = self.reach_limit_us.saturating_sub(dt);
+        if self.reach_limit_us == 0 {
+            self.reach_limit = f32::MAX;
+        }
         self.frames += 1;
         self.elapsed += dt;
         self.cpu.add(active_us);
@@ -381,6 +491,11 @@ impl FrameBudget {
         let gpu_over = enough && gpu.is_some_and(|cost| cost > 800_000);
         let over = cpu_over || gpu_over;
         let spare = cpu < 750_000 && (!self.gpu_available || (enough && gpu.is_some_and(|cost| cost < 750_000)));
+        // The busier of the CPU and the GPU, and whether the GPU's share is known (or cannot be).
+        let sixty = self.rate == FrameRate::Sixty;
+        let seen = if enough { gpu.unwrap_or(0) } else { 0 };
+        let load = if sixty { cpu.max(seen) } else { cpu + seen };
+        let measured = !self.gpu_available || (enough && gpu.is_some());
         let elapsed = self.elapsed;
         self.elapsed = 0;
         self.frames = 0;
@@ -390,7 +505,14 @@ impl FrameBudget {
                 decision: if limited { Decision::Geometry } else { Decision::Hold },
             });
         }
-        let missed = lost >= 2 || (lost > 0 && self.missed);
+        // (Where the distance takes up the spare time, the frames a step up in detail costs as it is
+        // made are not held against it: what it costs from then on is.)
+        let (grow, nearer) = reach::limits(sixty);
+        // (At 30 a second more detail is earned under the same limit as more distance: the thread
+        // and the GPU each within their time is still a frame late when they are so together.)
+        let spare = spare && (sixty || self.reach_max <= 1.0 || load < grow);
+        let settling = self.reach_max > 1.0 && self.probation_us > 3_500_000;
+        let missed = !settling && (lost >= 2 || (lost > 0 && self.missed));
         // Scenery comes down first. Never resize for one late present or
         // a partial geometry window. A single bad interval cannot sustain it.
         let intervals = self.interval_fallback && self.rate == FrameRate::Sixty;
@@ -422,6 +544,19 @@ impl FrameBudget {
             self.reset();
             self.cooldown_us = 5_000_000;
             self.probation_us = 0;
+        } else if self.reach > 1.0 && self.probation_us == 0 && (limited || missed || load > nearer) {
+            // The distance comes in before any detail is given up: at once, and by more the further
+            // over the frame is. (In a new tier's probation, that tier is what is judged.)
+            let cut = if limited || missed { 0.7 } else { (0.96 - (load - nearer) as f32 * 1.5e-6).max(0.75) };
+            // (What it was is not tried again for a while: the same view costs the same.)
+            self.reach_limit = self.reach * 0.94;
+            self.reach_limit_us = 20_000_000;
+            self.reach = (self.reach * cut).max(1.0);
+            self.reach_hold_us = 2_000_000;
+            self.missed = false;
+            self.over = false;
+            self.good_us = 0;
+            decision = Decision::Nearer;
         } else if limited || missed || (over && self.over) {
             decision = if limited { Decision::Geometry }
                 else if missed { Decision::Missed }
@@ -437,10 +572,25 @@ impl FrameBudget {
             } else {
                 0
             };
-            if self.good_us >= 5_000_000 && self.cooldown_us == 0 && self.tier != Maximum && !recover {
+            // (More than the usual detail waits until the distance is all it can be.)
+            let far_enough = self.tier < Quality::default().tier || self.reach >= self.reach_max;
+            if self.good_us >= 5_000_000 && self.cooldown_us == 0 && self.tier != Maximum && !recover && far_enough {
                 decision = Decision::Spare;
                 self.change(LEVELS[self.tier as usize + 1]);
                 self.probation_us = 5_000_000;
+            } else if lost == 0
+                && measured
+                && load < grow
+                && self.reach < self.reach_max.min(self.reach_limit)
+                && self.reach_hold_us == 0
+                && self.probation_us == 0
+                && self.tier >= Quality::default().tier
+            {
+                // The distance goes out a little each window, and by less the nearer the frame is to
+                // its time. Detail comes first: nothing near is coarser for what is far.
+                let step = ((grow - load) as f32 * 0.5e-6).min(0.04);
+                self.reach = (self.reach * (1.0 + step)).min(self.reach_max.min(self.reach_limit));
+                decision = Decision::Further;
             }
         }
         Some(Window { cpu_us, gpu_us, cpu_samples, gpu_samples, lost, decision })
@@ -475,6 +625,69 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A step up in detail that is taken back makes the next one wait twice as long, until one holds.
+    #[test]
+    fn steps_up_that_fail_are_tried_less_often() {
+        let mut b = FrameBudget::new(FrameRate::Sixty);
+        let tier = b.tier;
+        let mut waits = Vec::new();
+        for _ in 0..3 {
+            // Spare time until the step up is taken, then too much work at once.
+            while b.tier == tier {
+                run(&mut b, 16_667, 6_000, 30);
+            }
+            run(&mut b, 16_667, 15_500, 90);
+            assert_eq!(b.tier, tier);
+            waits.push(b.cooldown_us / 1_000_000);
+        }
+        assert!(waits[0] >= 9 && waits[1] >= 2 * waits[0] - 1 && waits[2] >= 2 * waits[1] - 1, "{waits:?}");
+        // One that holds through its probation starts the count again.
+        while b.tier == tier {
+            run(&mut b, 16_667, 6_000, 30);
+        }
+        run(&mut b, 16_667, 6_000, 330);
+        assert_eq!(b.failed, 0);
+    }
+
+    /// The draw distance grows while the frame is under 57% of its time (9.5 ms of 16.7), stops between
+    /// that and 69% (11.5 ms), and comes in over it, before any detail is given up.
+    #[test]
+    fn the_draw_distance_takes_what_time_is_spare_and_gives_it_back_first() {
+        let mut b = FrameBudget::new(FrameRate::Sixty).with_reach(reach::MAX);
+        let tier = b.tier;
+        assert_eq!(b.quality().reach, 1.0);
+        // 8 ms of work: it grows a window at a time (no tier is earned in 4 seconds).
+        run(&mut b, 16_667, 8_000, 240);
+        let grown = b.quality().reach;
+        assert!(grown > 1.3 && grown < reach::MAX, "{grown}");
+        assert_eq!(FrameBudget::new(FrameRate::Sixty).with_reach(reach::MAX).reaching(2.5).quality().reach, 2.5);
+        // 10 to 11.2 ms: within its time, and no further out.
+        run(&mut b, 16_667, 10_000, 30);
+        run(&mut b, 16_667, 11_200, 90);
+        assert_eq!(b.quality().reach, grown);
+        // 12.5 ms: over 11.5. It comes in, and the detail stays.
+        run(&mut b, 16_667, 12_500, 60);
+        let cut = b.quality().reach;
+        assert!(cut < grown && cut >= 1.0);
+        assert_eq!(b.tier, tier);
+        // Still over with nothing left to bring in: now detail goes.
+        run(&mut b, 16_667, 16_000, 600);
+        assert_eq!(b.quality().reach, 1.0);
+        assert!(b.tier < tier);
+        // Spare time under less than the usual detail earns the detail back first, and what was too
+        // far is not tried again at once.
+        run(&mut b, 16_667, 3_000, 240);
+        assert_eq!(b.quality().reach, 1.0);
+        // Long spare time: it reaches its most, and never passes it.
+        run(&mut b, 16_667, 3_000, 12_000);
+        assert!(b.tier >= tier);
+        assert_eq!(b.quality().reach, reach::MAX);
+        // A budget not given a reach keeps to the usual distance.
+        let mut plain = FrameBudget::new(FrameRate::Sixty);
+        run(&mut plain, 16_667, 3_000, 600);
+        assert_eq!(plain.quality().reach, 1.0);
     }
 
     fn run(b: &mut FrameBudget, dt: u64, work: u64, count: u32) {

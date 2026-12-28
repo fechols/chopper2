@@ -91,7 +91,8 @@ impl Gpu {
         let budget = match option_env!("CHOPPER_FIXED_QUALITY") {
             Some("standard") => budget.with_fixed_detail(Detail::Standard),
             Some("reduced") => budget.with_fixed_detail(Detail::Reduced),
-            None | Some("") => budget,
+            // (A fixed scene keeps the plain draw distance too: it must repeat.)
+            None | Some("") => budget.with_reach(reach_most().0).reaching(reach_most().1),
             _ => panic!("invalid CHOPPER_FIXED_QUALITY"),
         };
         if let Some(mode) = option_env!("CHOPPER_FIXED_QUALITY").filter(|s| !s.is_empty()) {
@@ -593,5 +594,20 @@ fn flight<'w>(
             (since, samples, ticks, manual) = (now, 0, 0, 0);
         }
         true
+    }
+}
+
+/// The most the draw distance may grow to, in times the usual (`quality::reach`), and what it starts
+/// at. Zeus has no process environment, so `CHOPPER_REACH` is read when the cartridge is built: 1 keeps
+/// the usual distance (a run to be timed against another draws the same things), and `=3` starts at 3
+/// times it (a still of the far distance). A scenario's pictures are compared, so it keeps the usual
+/// distance too.
+fn reach_most() -> (f32, f32) {
+    let most = chopper2_render::quality::reach::MAX;
+    match option_env!("CHOPPER_REACH") {
+        Some(text) if text.starts_with('=') => (most, text[1..].parse().unwrap_or(1.0)),
+        Some(text) => (text.parse().map_or(most, |x: f32| x.clamp(1.0, most)), 1.0),
+        None if option_env!("CHOPPER_SCENARIO").is_some() => (1.0, 1.0),
+        None => (most, 1.0),
     }
 }

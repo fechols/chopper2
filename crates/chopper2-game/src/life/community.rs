@@ -8,6 +8,12 @@ use core::f32::consts::TAU;
 mod routines;
 pub(super) use routines::{Cargo, Goods, Intention, Resident, morning};
 use routines::{Routine, Totals, Town};
+use chopper2_render::quality::reach;
+
+/// How far from the eye people and boats are handed to the renderer: as far as it ever draws them
+/// (`quality::reach`; it draws what the frame has time for).
+const PEOPLE: f32 = reach::PERSON;
+const BOATS: f32 = reach::FOG;
 
 // The centre lines of the three streets on each axis are -54, 0 and 54 m.
 // Each curb is 1.6 m beyond the edge of the 8 m road. Short edges cross it.
@@ -549,7 +555,7 @@ impl Community {
     pub(super) fn show(&self, h: &Heightfield, alpha: f32, eye: V, out: &mut Living) {
         out.footpaths.extend(self.paths.iter().filter(|edge| dist2(eye, edge.ends[0]) < 440. * 440.).copied());
         for (i, w) in self.people.iter().enumerate() {
-            if w.riding.is_some() || dist2(w.p, eye) > 600. * 600. {
+            if w.riding.is_some() || dist2(w.p, eye) > PEOPLE * PEOPLE {
                 continue;
             }
             let p = traffic::ground(h, w.last + (w.p - w.last) * alpha) + V::new(0., 0.14, 0.);
@@ -561,7 +567,7 @@ impl Community {
             out.poses.push(pose);
         }
         for (i, b) in self.boats.iter().enumerate() {
-            if dist2(b.pos(), eye) > 1600. * 1600. {
+            if dist2(b.pos(), eye) > BOATS * BOATS {
                 continue;
             }
             let mut p = b.berth + b.course * (b.last + alpha * (b.along - b.last));

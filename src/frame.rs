@@ -45,12 +45,20 @@ struct ZgDraw {
     base: u32,
     /// A mesh at many places (`Draw::places`).
     places: [u32; 2],
-    depth: [f32; 2],
     /// Polygon offset: units, slope factor.
     bias: [f32; 2],
+    /// Which of the frame's states it is drawn by (`ZgState`).
+    state: u32,
+}
+
+/// What a run of draws is drawn by (`list::State`), as `zg.c` takes it: its block is made and sent
+/// once, however many draws share it.
+#[repr(C)]
+struct ZgState {
+    depth: [f32; 2],
     block: Push,
     /// What a lit draw is lit by: the block's last words, for the kinds that have them (`list::Lit`).
-    lit: [[f32; 4]; 4],
+    lit: [[f32; 4]; 5],
 }
 
 #[repr(C)]
@@ -60,6 +68,8 @@ struct ZgCast {
     count: u32,
     base: u32,
     places: [u32; 2],
+    /// 1: the places are the frame's parts.
+    parts: u32,
     viewport: [i32; 4],
     bias: [f32; 2],
     clip: [[f32; 4]; 4],
@@ -74,8 +84,10 @@ struct ZgFrame {
     idx: u32,
     draws: *const ZgDraw,
     casts: *const ZgCast,
+    states: *const ZgState,
     n_draws: u32,
     n_casts: u32,
+    n_states: u32,
     /// The sky: red, green, blue.
     clear: [u8; 4],
     /// The HUD's lines as triangles: where the GPU sees their positions and colours, how many
@@ -102,6 +114,9 @@ struct ZgFrame {
     /// The light the GPU lights the ground by (`weather::world`), as so many `vec4`.
     world: *const [f32; 4],
     n_world: u32,
+    /// The frame's parts (`list::Part`), where the GPU sees them, and how many.
+    parts: u32,
+    n_parts: u32,
 }
 
 unsafe extern "C" {
@@ -160,6 +175,7 @@ pub struct Screen {
     atlas: u32,
     draws: Vec<ZgDraw>,
     casts: Vec<ZgCast>,
+    states: Vec<ZgState>,
     /// The HUD's lines as triangles (the console's GPU draws no lines), in RAM the GPU sees: two sets,
     /// a frame's and the one before's, which the GPU may still be reading.
     lines: Option<[(Vec<[f32; 3]>, Vec<[u8; 4]>); 2]>,
@@ -170,7 +186,7 @@ pub struct Screen {
 impl Screen {
     pub fn new(atlas: u32) -> Self {
         let fix = Mat4::from_rows([[1.0, 0.0, 0.0, 0.0], [0.0, -1.0, 0.0, 0.0], [0.0, 0.0, 0.5, 0.5], [0.0, 0.0, 0.0, 1.0]]);
-        Self { fix, logical: logical_size(), spare: None, frames: 0, atlas, draws: Vec::new(), casts: Vec::new(), lines: None, glass: None }
+        Self { fix, logical: logical_size(), spare: None, frames: 0, atlas, draws: Vec::new(), casts: Vec::new(), states: Vec::new(), lines: None, glass: None }
     }
 
     /// Draws `list` and shows it; the list goes on in other arrays (the GPU reads these where they
@@ -207,7 +223,7 @@ impl Screen {
         self.casts.clear();
         for c in &list.casts {
             let (indexed, first, count, base) = range(c.range);
-            self.casts.push(ZgCast { indexed, first, count, base, places: [c.places.0, c.places.1], viewport: c.viewport, bias: [c.offset.1 * UNITS, c.offset.0], clip: (self.fix * c.to_light).0 });
+            self.casts.push(ZgCast { indexed, first, count, base, places: [c.places.0, c.places.1], parts: c.parts as u32, viewport: c.viewport, bias: [c.offset.1 * UNITS, c.offset.0], clip: (self.fix * c.to_light).0 });
         }
         self.draws.clear();
         for d in &list.draws {
@@ -224,10 +240,15 @@ impl Screen {
                 Kind::LitReceiver => (15, (0.0, 0.0)),
                 Kind::LitPlaced => (16, (0.0, 0.0)),
                 Kind::LitDecal => (17, OVERLAY_OFFSET),
+                Kind::LitPart => (19, (0.0, 0.0)),
                 // The console's GPU draws no self.lines.
                 Kind::Wire => continue,
             };
             let (indexed, first, count, base) = range(d.range);
+            self.draws.push(ZgDraw { kind, indexed, first, count, base, places: [d.places.0, d.places.1], bias: [bias.1 * UNITS, bias.0], state: d.state });
+        }
+        self.states.clear();
+        for d in &list.states {
             let block = Push {
                 clip: (self.fix * d.projection * d.to_eye).0,
                 eye_z: d.to_eye.row(2),
@@ -240,7 +261,7 @@ impl Screen {
                 far_window: d.receive.far_window,
                 ..blank
             };
-            self.draws.push(ZgDraw { kind, indexed, first, count, base, places: [d.places.0, d.places.1], depth: [d.depth.0, d.depth.1], bias: [bias.1 * UNITS, bias.0], block, lit: [d.lit.sun, d.lit.up, d.lit.light, d.lit.glow] });
+            self.states.push(ZgState { depth: [d.depth.0, d.depth.1], block, lit: [d.lit.sun, d.lit.up, d.lit.light, d.lit.glow, d.lit.far] });
         }
         // A line a pixel wide is a rectangle half a pixel to each side of it, across its shorter way,
         // and half a pixel longer at each end.
@@ -276,8 +297,10 @@ impl Screen {
             idx: crate::gpu_addr(list.idx.as_ptr()),
             draws: self.draws.as_ptr(),
             casts: self.casts.as_ptr(),
+            states: self.states.as_ptr(),
             n_draws: self.draws.len() as u32,
             n_casts: self.casts.len() as u32,
+            n_states: self.states.len() as u32,
             clear: [sky[0], sky[1], sky[2], 0],
             line_pos: crate::gpu_addr(lpos.as_ptr()),
             line_col: crate::gpu_addr(lcol.as_ptr()),
@@ -295,6 +318,8 @@ impl Screen {
             n_spans: list.keep.spans.len() as u32,
             world: list.world.as_ptr(),
             n_world: list.world.len() as u32,
+            parts: crate::gpu_addr(list.parts.as_ptr()),
+            n_parts: list.parts.len() as u32,
             letters: crate::gpu_addr(list.letters.as_ptr()),
             n_letters: list.letters.len() as u32,
             line_block: Push { clip: Mat4::from_rows([[2.0 / w, 0.0, 0.0, -1.0], [0.0, -2.0 / h, 0.0, 1.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]).0, fog: [0.0, 0.0, 0.0, 1.0], ..blank },
@@ -350,9 +375,9 @@ impl Screen {
         if !paused {
             let report = budget.presented(now, (now - start).saturating_sub(waits), list.limited);
             if option_env!("CHOPPER_PROFILE").is_some() && let Some(w) = &report {
-                crate::println!("timing {} {:?} cpu90 {} us n={} gpu90 {} us n={} lost={} {:?}",
+                crate::println!("timing {} {:?} cpu90 {} us n={} gpu90 {} us n={} lost={} {:?} reach {:.2}",
                     self.frames, tier, w.cpu_us, w.cpu_samples,
-                    w.gpu_us.map_or(-1, i64::from), w.gpu_samples, w.lost, w.decision);
+                    w.gpu_us.map_or(-1, i64::from), w.gpu_samples, w.lost, w.decision, budget.quality().reach);
             }
             if budget.quality().tier != tier || self.frames == 1 {
                 crate::println!("render detail {:?} (geometry limit {}, reason {:?})", budget.quality().tier,

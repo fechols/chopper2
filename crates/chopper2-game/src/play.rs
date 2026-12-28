@@ -458,7 +458,7 @@ impl<'w> Play<'w> {
         let units: Vec<Instance> = if world.terrain.nodes.is_empty() {
             Vec::new()
         } else {
-            self.objects.iter().filter_map(|o| instance(&world.models, o, unit_rotor)).collect()
+            self.objects.iter().filter_map(|o| instance(&world.models, o, unit_rotor).map(|u| crate::show::grounded(&world.heightfield, o, u))).collect()
         };
         // The focus narrows the view (the seeker's own view, the simulation's, does not change).
         let cam = crate::camera(&game.agent, Camera { fov: self.base.fov * (1.0 - (1.0 - FOCUS_FOV) * input.focus), ..self.base });
@@ -597,8 +597,11 @@ impl Renderer {
     /// Apply the rendering CPU's budget after any civilian snapshot was merged.
     pub fn draw_adaptive(&mut self, list: &mut DrawList, mut p: Picture<'_>, q: chopper2_render::quality::Quality) {
         self.scene.terrain.set_split(q.split);
-        self.scene.objects.near_range = q.near;
-        self.scene.objects.scenery_range = q.scenery;
+        // (What time the frame has to spare goes on distance: `Quality::reach`.)
+        use chopper2_render::quality::reach;
+        self.scene.objects.near_range = q.near * q.reach.min(reach::NEAR);
+        self.scene.objects.scenery_range = (q.scenery * q.reach).min(reach::FOG);
+        self.scene.objects.unit_range = (4000.0 * q.reach).min(reach::FOG);
         p.living.environment.detail = q;
         self.draw(list, p);
     }
@@ -685,7 +688,7 @@ impl Play<'_> {
 impl Flight {
     pub fn picture(self, world: &World) -> Picture<'_> {
         let angle = rotor_angle(ROTOR_RATE * self.tick as f64 / 60.);
-        let units = self.objects.iter().filter_map(|o| instance(&world.models, o, angle)).collect();
+        let units = self.objects.iter().filter_map(|o| instance(&world.models, o, angle).map(|u| crate::show::grounded(&world.heightfield, o, u))).collect();
         let own = Own { model: &world.models.player, to_world: self.transform, rotor: self.rotor, blur: self.blur };
         Picture {
             rate: chopper2_render::text::menu::FrameRate::from_fps(self.fps),

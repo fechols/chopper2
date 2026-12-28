@@ -9,6 +9,12 @@ use chopper::warsim::{
 };
 
 use chopper2_render::life::{Field, Freight};
+use chopper2_render::quality::reach;
+
+/// How far from the eye camps and troops are handed to the renderer: as far as it ever draws them
+/// (`quality::reach`; it draws what the frame has time for).
+const CAMPS: f32 = reach::CAMP;
+const TROOPS: f32 = reach::PERSON;
 
 fn position(e: &Entity) -> V {
     xz(e.u, e.v) * TEXEL_M
@@ -261,7 +267,7 @@ impl Camp {
     }
     fn show(&self, h: &Heightfield, w: &War, eye: V, poses: &mut Vec<Pose>) {
         let Some(site) = w.sites.get(self.site) else { return };
-        if dist2(self.at, eye) > 1100. * 1100. {
+        if dist2(self.at, eye) > CAMPS * CAMPS {
             return;
         }
         let Some(side) = site.owner else { return };
@@ -355,7 +361,7 @@ impl Military {
                 continue;
             }
             let p = position(e);
-            if dist2(p, eye) > 590. * 590. {
+            if dist2(p, eye) > TROOPS * TROOPS {
                 continue;
             }
             let form = if e.kind == Kind::Truck {

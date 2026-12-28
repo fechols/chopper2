@@ -19,6 +19,8 @@
     "lit.vert.spv",
     "placed.vert.spv",
     "placed_cast.vert.spv",
+    "part.vert.spv",
+    "part_cast.vert.spv",
     "own.frag.spv",
     "drop.vert.spv",
     "drop.frag.spv",

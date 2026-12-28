@@ -370,6 +370,7 @@ impl TerrainRenderer {
             }
         }
         let world = shadow;
+        let first = list.draws.len();
         self.put(list, terrain, |p| {
             // A little slack: the leaf's faces are exactly inside, but cull conservatively.
             if !frustum.sees(p.lo - Vec3::new(1.0, 1.0, 1.0), p.hi + Vec3::new(1.0, 1.0, 1.0)) {
@@ -385,6 +386,9 @@ impl TerrainRenderer {
                 Some(Kind::GroundFlat)
             }
         });
+        // Those that receive together, then the rest: the GPU changes how it draws once, not at
+        // every patch on the shadow box's edge. (All are opaque: their order is nothing to the picture.)
+        list.draws[first..].sort_by_key(|d| d.kind != Kind::Ground);
         self.stats = stats;
     }
 

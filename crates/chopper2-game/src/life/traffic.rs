@@ -12,6 +12,12 @@ mod network;
 mod supply;
 use evacuation::{Safety, Shuttle};
 use network::{Gate, Network};
+use chopper2_render::quality::reach;
+
+/// How far from the eye buildings and cars are handed to the renderer: as far as it ever draws them
+/// (`quality::reach`; it draws what the frame has time for).
+const BUILDINGS: f32 = reach::FOG;
+const CARS: f32 = reach::FOG;
 
 pub(super) const TOWN_RADIUS: f32 = 111.;
 
@@ -764,7 +770,7 @@ impl Traffic {
         self.locals.show(h, t, eye, out);
         out.clearings.extend(self.villages.iter().map(|v| (v.centre, TOWN_RADIUS)));
         out.roads.extend(self.roads.iter().filter(|r| dist2(eye, r[0]) < 1300. * 1300.).copied());
-        for mut pose in self.parked.iter().filter(|o| dist2(eye, o.p) < 1900. * 1900.).copied() {
+        for mut pose in self.parked.iter().filter(|o| dist2(eye, o.p) < BUILDINGS * BUILDINGS).copied() {
             if pose.form == Form::Market {
                 let at = pose.variant as usize;
                 pose.stock = [
@@ -776,7 +782,7 @@ impl Traffic {
             out.poses.push(pose);
         }
         for (i, c) in self.cars.iter().enumerate() {
-            if dist2(eye, c.p) > 1600. * 1600. {
+            if dist2(eye, c.p) > CARS * CARS {
                 continue;
             }
             let p = ground(h, c.last + (c.p - c.last) * t);

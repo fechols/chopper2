@@ -15,21 +15,48 @@ pub(super) fn distant(a: Pose, distance2: f32) -> bool {
     tree(a.form) && distance2 > (275. + 115. * hash(a.variant, 72)).powi(2)
 }
 
+/// A tree's height, its crown's radius and its leaves' colour.
+pub(super) fn shape(a: Pose) -> (f32, f32, Colour) {
+    let (height, radius, colour) = match a.form {
+        Pine => (1.38, 0.51, [0.18, 0.38, 0.19]),
+        Spruce => (1.59, 0.45, [0.13, 0.33, 0.26]),
+        Aspen => (1.86, 0.43, [0.53, 0.65, 0.23]),
+        _ => (1.0, 0.51, [0.32, 0.53, 0.17]),
+    };
+    let tint = 0.84 + 0.30 * hash(a.variant, 73);
+    (height * a.action, radius * a.action, colour.map(|c| c * tint))
+}
+
+/// `a` as it is on the horizon (`Horizon`), placed and coloured by one part: four faces to a point
+/// (`PYRAMID`), a tree's crown or a rock (twelve vertices each: the GPU makes a great many).
+pub(super) fn speck(h: &Heightfield, a: Pose) -> Part {
+    let sun = h.sunlit(a.p.x, a.p.z);
+    let foot = a.p - UP * (a.action * 0.09);
+    if a.form == Stone {
+        // (As wide as the oval it is from afar, and as high over the ground. It gives way where the
+        // rock itself is drawn: `ROCK_RANGE` of its size.)
+        let s = a.action;
+        let r = v(0.46, 0.42, 0.5) * (s * 1.15);
+        return Part { spare: -s * ROCK_RANGE, ..Part::new(UP.cross(a.dir) * r.x, UP * (s * 0.63), a.dir * r.z, foot - UP * (s * 0.05), Lit::colour([0.47, 0.46, 0.43], 0.), Part::PLAIN, sun) };
+    }
+    let (height, radius, leaves) = shape(a);
+    let (x, z) = (UP.cross(a.dir) * radius, a.dir * radius);
+    // A conifer from its lower skirt, between that skirt's colour and the upper one's; any other
+    // from its crown's base.
+    let (base, colour) = if matches!(a.form, Pine | Spruce) { (0.075, leaves.map(|c| c * 0.9)) } else { (0.24, leaves.map(|c| c * 0.93)) };
+    // (It gives way where the tree itself is drawn: `range`'s share of the dense distance.)
+    Part { spare: range(a, 1.), ..Part::new(x, UP * (height * (1. - base)), z, foot + UP * (height * base), Lit::colour(colour, 0.), Part::PLAIN, sun) }
+}
+
+/// A rock is seen to this many metres for each of its size, as itself.
+pub(super) const ROCK_RANGE: f32 = 97.;
+
 impl Body<'_> {
     /// Each tree retains its own orientation and dimensions. The far shapes
     /// are solid in plan view too, for the steep view across a valley.
     pub(super) fn crown(&mut self, a: Pose, far: bool) {
-        let (height, radius, colour) = match a.form {
-            Pine => (1.38, 0.51, [0.18, 0.38, 0.19]),
-            Spruce => (1.59, 0.45, [0.13, 0.33, 0.26]),
-            Aspen => (1.86, 0.43, [0.53, 0.65, 0.23]),
-            _ => (1.0, 0.51, [0.32, 0.53, 0.17]),
-        };
-        let tint = 0.84 + 0.30 * hash(a.variant, 73);
-        let leaves = colour.map(|c| c * tint);
+        let (height, radius, leaves) = shape(a);
         let size = a.action;
-        let height = height * size;
-        let radius = radius * size;
         let lean = v(0., 0., radius * (hash(a.variant, 74) - 0.5) * 0.52);
         let top = UP * height + lean;
         if !far || matches!(a.form, Oak | Aspen) {
@@ -76,7 +103,7 @@ impl Body<'_> {
 
 /// `a` as the crown it is from afar, into `out`.
 pub(super) fn far_crown(out: &mut Faces, h: &Heightfield, a: Pose) {
-    let mut body = Body { at: a.p - UP * (a.action * 0.09), x: UP.cross(a.dir), y: UP, z: a.dir, shade: h.sunlit(a.p.x, a.p.z), out, shadow: None };
+    let mut body = Body { at: a.p - UP * (a.action * 0.09), x: UP.cross(a.dir), y: UP, z: a.dir, shade: h.sunlit(a.p.x, a.p.z), out: Sink::Faces(out) };
     body.crown(a, true);
 }
 
@@ -88,7 +115,8 @@ impl Batch {
             self.crowns.truncate(limit);
         }
         for &(_, a) in &self.crowns {
-            far_crown(&mut self.faces, h, a);
+            let mut body = Body { at: a.p - UP * (a.action * 0.09), x: UP.cross(a.dir), y: UP, z: a.dir, shade: h.sunlit(a.p.x, a.p.z), out: Sink::Parts(&mut self.parts, false) };
+            body.crown(a, true);
         }
     }
 }
@@ -121,14 +149,24 @@ mod tests {
             assert!(distant(a, 411. * 411.));
             assert!(range(a, 780.) > 411.);
         }
+        // The same tiles as the horizon has them: a part a tree, those that stand at the least reach
+        // first, `SPARSE` of them at the usual one and all of them by the reach whose square is one over it.
+        let env = crate::environment::Environment::default();
+        let block = Horizon::new(&h, (0, 0), full, &[], &env, 0);
+        let trees: usize = (0..BLOCK).flat_map(|i| (0..BLOCK).map(move |j| (i, j))).map(|(i, j)| scatter(&h, i, j, full, &[]).len()).sum();
+        assert_eq!(block.parts.len(), trees);
+        assert!(block.keys.windows(2).all(|k| k[0] <= k[1]));
+        let standing = block.keys.partition_point(|&k| k < 1.) as f32 / trees as f32;
+        assert!((standing - crate::quality::reach::SPARSE).abs() < 0.03, "{standing}");
+        assert_eq!(block.keys.partition_point(|&k| k < 1. / crate::quality::reach::SPARSE), trees);
+        assert!(block.parts.iter().all(|p| p.spare > 0.57 && p.spare <= 1. && p.m.iter().flatten().all(|x| x.is_finite())));
         let mut batch = Batch::default();
         batch.crowns.extend(tile.iter().cycle().take(420).enumerate().map(|(i, &a)| (i as f32, a)));
-        batch.faces.add([V::default(); 3], ([123; 4], [123; 4]));
         batch.skyline(&h, crate::quality::Detail::Minimum.profile().crowns);
-        assert_eq!(batch.faces.col[0], [123; 4]);
         assert_eq!(batch.crowns.len(), 108);
         assert!(batch.crowns.iter().all(|(d, _)| *d < 108.));
-        assert!(batch.shadow.is_empty());
-        assert!(batch.faces.pos.iter().flatten().all(|p| p.is_finite()));
+        // The crowns are parts, none of which casts, and no vertex is built for them.
+        assert!(batch.parts.verts > 0 && batch.parts.cast_verts == 0);
+        assert!(batch.parts.runs.iter().all(|r| r[0].is_empty() && r[1].iter().all(|p| p.m.iter().flatten().all(|x| x.is_finite()))));
     }
 }

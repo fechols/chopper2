@@ -618,11 +618,15 @@ pub struct Lod {
     detailed: Vec<bool>,
     /// A node splits while the eye is closer than `split` times its size.
     pub split: f32,
+    /// What `select` last chose and for what (the eye, `split`): an eye that has not moved is given
+    /// the same again.
+    chosen: Vec<Leaf>,
+    chosen_for: Option<([u32; 3], u32)>,
 }
 
 impl Lod {
     pub fn new(split: f32) -> Self {
-        Self { map: Vec::new(), roots0: 0, leaves: Vec::new(), detailed: Vec::new(), split }
+        Self { map: Vec::new(), roots0: 0, leaves: Vec::new(), detailed: Vec::new(), split, chosen: Vec::new(), chosen_for: None }
     }
 
     /// Whether level-0 node (`x`, `z`) should be drawn as 4 m detail nodes for an eye at `eye`: closer
@@ -676,13 +680,20 @@ impl Lod {
 
     /// Chooses the leaves for an eye at `eye` and writes them, with their stitch masks, to `out`.
     pub fn select(&mut self, terrain: &Terrain, eye: Vec3, out: &mut Vec<Leaf>) {
+        let key = ([eye.x.to_bits(), eye.y.to_bits(), eye.z.to_bits()], self.split.to_bits());
+        if self.roots0 == terrain.roots0 && self.chosen_for == Some(key) {
+            out.clear();
+            out.extend_from_slice(&self.chosen);
+            return;
+        }
         self.leaves.clear();
         if self.roots0 != terrain.roots0 {
             self.roots0 = terrain.roots0;
             self.map = vec![0; terrain.roots0 * terrain.roots0];
         }
         self.descend(terrain, eye, terrain.levels as u8 - 1, 0, 0);
-        for &(l, x, z) in &self.leaves.clone() {
+        for k in 0..self.leaves.len() {
+            let (l, x, z) = self.leaves[k];
             self.paint(l, x, z);
         }
         // Balance: split any leaf with a neighbour more than one level finer.
@@ -711,6 +722,9 @@ impl Lod {
         for &(l, x, z) in &self.leaves {
             out.push(Leaf { node: terrain.node_index(l as usize, x as usize, z as usize), mask: self.mask(l, x, z), detailed: false });
         }
+        self.chosen.clear();
+        self.chosen.extend_from_slice(out);
+        self.chosen_for = Some(key);
     }
 
     fn descend(&mut self, terrain: &Terrain, eye: Vec3, level: u8, x: u16, z: u16) {
@@ -751,14 +765,26 @@ impl Lod {
             .map(|(e, a, b)| (e, a as usize, b as usize))
     }
 
+    /// The finest and the coarsest level among the level-0 squares just outside each edge of a leaf
+    /// (north, south, west, east; None where the map ends there): what `around` visits, edge by edge.
+    fn edges(&self, level: u8, x: u16, z: u16) -> [Option<(u8, u8)>; 4] {
+        let span = 1usize << level;
+        let (x0, z0) = (x as usize * span, z as usize * span);
+        let n = self.roots0;
+        let ends = |squares: &mut dyn Iterator<Item = u8>| squares.fold((u8::MAX, 0), |(lo, hi), l| (lo.min(l), hi.max(l)));
+        let row = |zz: usize| ends(&mut self.map[zz * n + x0..zz * n + x0 + span].iter().copied());
+        let column = |xx: usize| ends(&mut (z0..z0 + span).map(|zz| self.map[zz * n + xx]));
+        [(z0 > 0).then(|| row(z0 - 1)), (z0 + span < n).then(|| row(z0 + span)), (x0 > 0).then(|| column(x0 - 1)), (x0 + span < n).then(|| column(x0 + span))]
+    }
+
     fn finest_neighbour(&self, level: u8, x: u16, z: u16) -> u8 {
-        self.around(level, x, z).map(|(_, a, b)| self.map[b * self.roots0 + a]).min().unwrap_or(level)
+        self.edges(level, x, z).iter().flatten().map(|e| e.0).min().unwrap_or(level)
     }
 
     fn mask(&self, level: u8, x: u16, z: u16) -> u8 {
         let mut m = 0;
-        for (e, a, b) in self.around(level, x, z) {
-            if self.map[b * self.roots0 + a] > level {
+        for (e, ends) in [edge::NORTH, edge::SOUTH, edge::WEST, edge::EAST].into_iter().zip(self.edges(level, x, z)) {
+            if ends.is_some_and(|(_, coarsest)| coarsest > level) {
                 m |= e;
             }
         }
@@ -953,6 +979,32 @@ mod tests {
         lod.select(&fine, Vec3::new(8000.0, 300.0, 7000.0), &mut leaves);
         let area: usize = leaves.iter().map(|l| 1usize << (2 * fine.nodes[l.node as usize].level)).sum();
         assert_eq!(area, 256 * 256);
+    }
+
+    /// The edges' summaries say what a walk round the leaf does, and an eye that has not moved is
+    /// given the same leaves again.
+    #[test]
+    fn a_leaf_s_edges_are_as_a_walk_round_it_finds_them() {
+        let terrain = small_terrain();
+        let mut lod = Lod::new(3.0);
+        let (mut leaves, mut again) = (Vec::new(), Vec::new());
+        for eye in [Vec3::new(8000.0, 300.0, 7000.0), Vec3::new(120.0, 40.0, 15000.0), Vec3::new(9000.5, 2500.0, 9000.5), Vec3::new(-500.0, 10.0, 4000.0)] {
+            lod.select(&terrain, eye, &mut leaves);
+            assert!(!leaves.is_empty());
+            for &(l, x, z) in &lod.leaves {
+                let walked = lod.around(l, x, z).map(|(_, a, b)| lod.map[b * lod.roots0 + a]).min().unwrap_or(l);
+                assert_eq!(lod.finest_neighbour(l, x, z), walked);
+                let mut m = 0;
+                for (e, a, b) in lod.around(l, x, z) {
+                    if lod.map[b * lod.roots0 + a] > l {
+                        m |= e;
+                    }
+                }
+                assert_eq!(lod.mask(l, x, z), m);
+            }
+            lod.select(&terrain, eye, &mut again);
+            assert_eq!(leaves, again);
+        }
     }
 
     #[test]

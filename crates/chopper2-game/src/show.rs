@@ -51,6 +51,24 @@ pub fn instance<'a>(models: &'a Models, o: &Object, rotor: f32) -> Option<Instan
     Some(Instance { model, far, pos: Vec3::new(metres(o.u), metres(o.h), metres(o.v)), yaw: -o.yaw, rotor, blur: true, foe: (m < 2 * n).then_some(m % 2 == 0).or((squad..squad + 2).contains(&m).then_some(m == squad)) })
 }
 
+/// `unit` as it sits in the drawn ground. Units stand on the ground under their middle (`war::objects`),
+/// and a bunker is 20 m across and does not move: on a slope its downhill side hung in the air. It is
+/// dug in to the lowest ground under its walls, by no more than leaves its roof and gun slits out.
+pub fn grounded<'a>(h: &chopper_world::Heightfield, o: &Object, mut unit: Instance<'a>) -> Instance<'a> {
+    use chopper::actors::kind;
+    if o.mesh < 2 * kind::COUNT && o.mesh / 2 == kind::BUNKER {
+        let r = unit.model.tris.iter().flatten().fold(0.0_f32, |r, p| r.max(p.x.abs()).max(p.z.abs()));
+        let (x, z) = (unit.pos.x, unit.pos.z);
+        let mut low = unit.pos.y;
+        for k in 0..8 {
+            let a = k as f32 * core::f32::consts::FRAC_PI_4;
+            low = low.min(h.surface(x + r * a.cos(), z + r * a.sin()));
+        }
+        unit.pos.y = low.max(unit.pos.y - 5.0);
+    }
+    unit
+}
+
 /// The rotor's speed when up to speed, turns a second. A UH-1's turns about 5.4 times a second, but at 60
 /// frames a second a two-bladed rotor turning 5 times seems to stand still (30 degrees a frame, six
 /// positions), so a little less.

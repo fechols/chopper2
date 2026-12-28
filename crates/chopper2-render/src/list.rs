@@ -49,6 +49,9 @@ pub enum Kind {
     /// As `Lit`, the mesh drawn at each of the draw's places (`Draw::places`, `Place`): the GPU puts it
     /// there, lights it by the place's share of the sun, and bends it in the wind (`DrawList::wind`).
     LitPlaced,
+    /// As `Lit`, the mesh drawn as each of the draw's parts (`Draw::places` among `DrawList::parts`,
+    /// `Part`): the GPU places, shapes and lights each one. What moves is a record a part, not a vertex.
+    LitPart,
     /// Lines, not faces (night vision's, `wire`): pairs of points, depth tested less-or-equal and not
     /// written.
     Wire,
@@ -69,6 +72,9 @@ pub struct Lit {
     pub light: [f32; 4],
     /// A lamp's own colour, and how much it shines (0: no lamp).
     pub glow: [f32; 4],
+    /// The eye's x and z, and how far from it the trees are dense: one of the horizon's parts
+    /// (`Part::spare`) is not drawn nearer than its own share of that.
+    pub far: [f32; 4],
 }
 
 impl Lit {
@@ -82,6 +88,7 @@ impl Lit {
             up: [axes[0].y, axes[1].y, axes[2].y, place.transform_point(Vec3::default()).y],
             light: [ambient, direct, snow as u32 as f32, mist as u32 as f32],
             glow: [0.0; 4],
+            far: [0.0; 4],
         }
     }
 
@@ -163,24 +170,58 @@ pub enum Range {
     Plain { first: u32, count: u32 },
 }
 
+/// One part of something drawn (`Kind::LitPart`): a kept mesh's place, colour and light, which is all
+/// the CPU writes of it. 64 bytes, as `part.vert` reads them.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Part {
+    /// The mesh's space to the draw's: the rows of a 3 by 4 matrix.
+    pub m: [[f32; 4]; 3],
+    /// Its colour in full sun (`Lit::colour`); the mesh's faces that take a tint are tinted by it.
+    pub col: [u8; 4],
+    /// A taper's far end over its near one (`Part::PLAIN` for every other mesh).
+    pub q: f32,
+    /// How much of the sun the ground lets it have; `Part::LAMP`: it shines by itself.
+    pub sun: f32,
+    /// 0, but for one of the horizon's: how near the eye it gives way to the thing itself (over 0:
+    /// that share of the distance the trees are dense to, `Lit::far`; under 0: so many metres).
+    pub spare: f32,
+}
+
+impl Part {
+    pub const PLAIN: f32 = 1.0;
+    pub const LAMP: f32 = -1.0;
+
+    /// A part whose mesh's axes are `x`, `y` and `z` from `at`.
+    pub fn new(x: Vec3, y: Vec3, z: Vec3, at: Vec3, col: [u8; 4], q: f32, sun: f32) -> Self {
+        Part { m: [[x.x, y.x, z.x, at.x], [x.y, y.y, z.y, at.y], [x.z, y.z, z.z, at.z]], col, q, sun, spare: 0.0 }
+    }
+
+    /// Its bytes as two places' (it is kept among them: `Keep::parts`).
+    fn as_places(&self) -> [Place; 2] {
+        let m = [self.m[0], self.m[1], self.m[2]].concat();
+        let bits = |b: [u8; 4]| f32::from_bits(u32::from_ne_bytes(b));
+        [
+            Place { at: [m[0], m[1], m[2]], turn: [m[3], m[4], m[5], m[6]], par: m[7].to_bits().to_ne_bytes() },
+            Place { at: [m[8], m[9], m[10]], turn: [m[11], bits(self.col), self.q, self.sun], par: self.spare.to_bits().to_ne_bytes() },
+        ]
+    }
+
+    /// Where the GPU puts the mesh's point `p` (a taper's far ring drawn in as it is there).
+    pub fn point(&self, p: [f32; 3], taper: bool) -> [f32; 3] {
+        let k = if taper { 1.0 + (self.q - 1.0) * p[2] } else { 1.0 };
+        let l = [p[0] * k, p[1] * k, p[2], 1.0];
+        self.m.map(|r| r[0] * l[0] + r[1] * l[1] + r[2] * l[2] + r[3] * l[3])
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Draw {
     pub kind: Kind,
     pub range: Range,
-    /// The draw's space to the eye's (the modelview).
-    pub to_eye: Mat4,
-    /// The eye's space to clip space, as OpenGL has it (the world's projection, or the cockpit's).
-    pub projection: Mat4,
-    /// The depth range drawn into: 0..1 the whole of it (the world keeps behind the cockpit's share).
-    pub depth: (f32, f32),
-    /// Fogged (the world) or not (the cockpit).
-    pub fog: bool,
-    /// The frame's mark bit for these pixels (the cockpit's).
-    pub mark: bool,
-    /// A receiver's place in the atlas.
-    pub receive: Receive,
-    /// What a `Kind::Lit` draw is lit by.
-    pub lit: Lit,
+    /// What it is drawn by: one of the frame's states (`DrawList::states`), which a run of draws
+    /// shares, so that what is the same for all of them is made and sent once.
+    pub state: u32,
     /// A `Kind::LitPlaced` draw's places: the first of them in the kept places, and how many.
     pub places: (u32, u32),
 }
@@ -197,6 +238,8 @@ pub struct Cast {
     pub offset: (f32, f32),
     /// As `Draw::places`: the caster at each of so many places (none: at one, by `to_light` alone).
     pub places: (u32, u32),
+    /// The places are parts (`DrawList::parts`), not kept places.
+    pub parts: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -356,7 +399,7 @@ impl Keep {
     pub const VERTICES: usize = 600_000;
     pub const INDICES: usize = 1_500_000;
     /// Room for places.
-    pub const PLACES: usize = 65_536;
+    pub const PLACES: usize = 524_288;
     /// Where the kept vertices and indices begin in the GPU's arrays.
     pub const VERTEX_BASE: u32 = DrawList::VERTICES as u32;
     pub const INDEX_BASE: u32 = DrawList::INDICES as u32;
@@ -459,6 +502,46 @@ impl Keep {
         Some(s.at)
     }
 
+    /// `from` kept among the places (a part is two places long), put there again when `stamp` is
+    /// another than it was: where, the first of them, as a draw's parts are numbered
+    /// (`DrawList::run_parts`). None if there is no room.
+    pub fn parts(&mut self, k: &mut Kept, stamp: u64, from: &[Part]) -> Option<u32> {
+        // (One place more than they fill, so that they start at an even one: a whole part.)
+        let n = from.len() as u32 * 2 + 1;
+        if from.is_empty() || !self.on {
+            return None;
+        }
+        let i = match self.placed.live(k) {
+            Some(i) if self.placed.slots[i].len == n && k.stamp == stamp => i,
+            held => {
+                let i = match held {
+                    Some(i) if self.placed.slots[i].len == n => i,
+                    _ => {
+                        if let Some(i) = held {
+                            self.placed.release(i);
+                        }
+                        *k = Kept::default();
+                        self.placed.take(n, self.frame)?
+                    }
+                };
+                let s = &self.placed.slots[i];
+                *k = Kept { slot: i as u32, generation: s.generation, stamp };
+                let at = ((s.at + 1) & !1) as usize;
+                if self.places.len() < at + from.len() * 2 {
+                    self.places.resize(at + from.len() * 2, Place::default());
+                }
+                for (to, part) in self.places[at..].chunks_exact_mut(2).zip(from) {
+                    to.copy_from_slice(&part.as_places());
+                }
+                self.span(4, at as u32, n - 1);
+                i
+            }
+        };
+        let s = &mut self.placed.slots[i];
+        s.used = self.frame;
+        Some((s.at + 1) / 2)
+    }
+
     /// `idx`'s whole faces in a slot of `k`'s, turned as the adapter wants them (`turn`): where, an
     /// index of the kept array, and how many. None if there is no room.
     fn indices(&mut self, k: &mut Kept, stamp: u64, idx: &[u16], turn: bool) -> Option<(u32, u32)> {
@@ -534,21 +617,34 @@ pub struct DrawList {
     pub limited: bool,
     /// Preserve the mesh order on adapters that take flat attributes from the last corner.
     pub last_provoking_vertex: bool,
+    /// The frame's parts (`Kind::LitPart`): an array of its own on the GPU.
+    pub parts: Vec<Part>,
     /// The meshes kept from frame to frame.
     pub keep: Keep,
-    /// What new draws take.
+    /// The states the frame's draws are drawn by (`Draw::state`).
+    pub states: Vec<State>,
+    /// What new draws take, and whether it was set since the last draw (a state of its own then).
     state: State,
+    fresh: bool,
 }
 
-#[derive(Clone, Copy)]
-struct State {
-    to_eye: Mat4,
-    projection: Mat4,
-    depth: (f32, f32),
-    fog: bool,
-    mark: bool,
-    receive: Receive,
-    lit: Lit,
+/// What a run of draws is drawn by.
+#[derive(Clone, Copy, Debug)]
+pub struct State {
+    /// The draw's space to the eye's (the modelview).
+    pub to_eye: Mat4,
+    /// The eye's space to clip space, as OpenGL has it (the world's projection, or the cockpit's).
+    pub projection: Mat4,
+    /// The depth range drawn into: 0..1 the whole of it (the world keeps behind the cockpit's share).
+    pub depth: (f32, f32),
+    /// Fogged (the world) or not (the cockpit).
+    pub fog: bool,
+    /// The frame's mark bit for these pixels (the cockpit's).
+    pub mark: bool,
+    /// A receiver's place in the atlas.
+    pub receive: Receive,
+    /// What a `Kind::Lit` draw is lit by.
+    pub lit: Lit,
 }
 
 impl Default for State {
@@ -577,8 +673,11 @@ impl Default for DrawList {
             fog: None,
             flash: 0.0,
             glass: Vec::new(),
+            parts: Vec::new(),
             keep: Keep::default(),
+            states: Vec::new(),
             state: State::default(),
+            fresh: true,
         }
     }
 }
@@ -587,6 +686,10 @@ impl DrawList {
     // Match the WebGPU adapter's position and index arrays.
     pub const VERTICES: usize = 350_000;
     pub const INDICES: usize = 1_000_000;
+    /// The most parts in a frame.
+    pub const PARTS: usize = 32_768;
+    /// A frame's first part, numbered as the GPU has them: after the kept places (two to a part).
+    pub const PART_BASE: u32 = (Keep::PLACES / 2) as u32;
 
     pub(crate) fn room(&self, vertices: usize, indices: usize) -> bool {
         cfg!(feature = "std") || (self.pos.len() + vertices <= Self::VERTICES && self.idx.len() + indices <= Self::INDICES)
@@ -613,7 +716,10 @@ impl DrawList {
         self.fog = None;
         self.flash = 0.0;
         self.glass.clear();
+        self.parts.clear();
+        self.states.clear();
         self.state = State::default();
+        self.fresh = true;
         self.keep.frame += 1;
     }
 
@@ -622,41 +728,56 @@ impl DrawList {
     /// The modelview of the draws that follow.
     pub fn to_eye(&mut self, m: Mat4) {
         self.state.to_eye = m;
+        self.fresh = true;
     }
 
     /// The projection of the draws that follow.
     pub fn projection(&mut self, m: Mat4) {
         self.state.projection = m;
+        self.fresh = true;
     }
 
     /// The depth range of the draws that follow.
     pub fn depth_range(&mut self, near: f32, far: f32) {
         self.state.depth = (near, far);
+        self.fresh = true;
     }
 
     /// Whether the draws that follow are fogged.
     pub fn fogged(&mut self, fog: bool) {
         self.state.fog = fog;
+        self.fresh = true;
     }
 
     /// Whether the draws that follow set the frame's mark bit.
     pub fn marked(&mut self, mark: bool) {
         self.state.mark = mark;
+        self.fresh = true;
     }
 
     /// Where the receivers that follow look in the atlas.
     pub fn receive(&mut self, r: Receive) {
         self.state.receive = r;
+        self.fresh = true;
     }
 
     /// What the `Kind::Lit` draws from here on are lit by.
     pub fn lit(&mut self, l: Lit) {
         self.state.lit = l;
+        self.fresh = true;
     }
 
     fn push(&mut self, kind: Kind, range: Range) {
-        let s = self.state;
-        self.draws.push(Draw { kind, range, to_eye: s.to_eye, projection: s.projection, depth: s.depth, fog: s.fog, mark: s.mark, receive: s.receive, lit: s.lit, places: (0, 0) });
+        if self.fresh || self.states.is_empty() {
+            self.states.push(self.state);
+            self.fresh = false;
+        }
+        self.draws.push(Draw { kind, range, state: self.states.len() as u32 - 1, places: (0, 0) });
+    }
+
+    /// What `d`, one of this frame's draws, is drawn by.
+    pub fn state(&self, d: &Draw) -> &State {
+        &self.states[d.state as usize]
     }
 
     /// Keep the winding and put the colour on the adapter's provoking vertex.
@@ -771,7 +892,7 @@ impl DrawList {
             None => self.copy_indexed(pos, None, None, idx),
         };
         if let Some(range) = range {
-            self.casts.push(Cast { range, to_light, viewport, offset, places: (0, 0) });
+            self.casts.push(Cast { range, to_light, viewport, offset, places: (0, 0), parts: false });
         }
     }
 
@@ -797,7 +918,7 @@ impl DrawList {
         let Some(range) = self.keep_indexed(v, 0, pos, None, None, i, idx) else {
             return false;
         };
-        self.casts.push(Cast { range, to_light, viewport, offset, places: (first, count) });
+        self.casts.push(Cast { range, to_light, viewport, offset, places: (first, count), parts: false });
         true
     }
 
@@ -813,27 +934,57 @@ impl DrawList {
         self.push(kind, Range::Plain { first, count });
     }
 
+    /// Puts `parts` among the frame's: where, the first of them and how many, for `run_parts` and
+    /// `cast_parts`. None if the frame has no room for them.
+    pub fn part_run(&mut self, parts: &[Part]) -> Option<(u32, u32)> {
+        if self.parts.len() + parts.len() > Self::PARTS {
+            self.limited = true;
+            return None;
+        }
+        let first = Self::PART_BASE + self.parts.len() as u32;
+        self.parts.extend_from_slice(parts);
+        Some((first, parts.len() as u32))
+    }
+
+    /// A kept mesh (`count` vertices from `first`, `hold`'s) drawn as each of `parts` (`part_run`'s).
+    pub fn run_parts(&mut self, first: u32, count: u32, parts: (u32, u32)) {
+        if parts.1 == 0 {
+            return;
+        }
+        self.push(Kind::LitPart, Range::Plain { first, count });
+        if let Some(d) = self.draws.last_mut() {
+            d.places = parts;
+        }
+    }
+
+    /// As `run_parts`, cast.
+    pub fn cast_parts(&mut self, first: u32, count: u32, parts: (u32, u32), to_light: Mat4, viewport: [i32; 4], offset: (f32, f32)) {
+        if parts.1 != 0 {
+            self.casts.push(Cast { range: Range::Plain { first, count }, to_light, viewport, offset, places: parts, parts: true });
+        }
+    }
+
     /// As `run`, cast.
     pub fn cast_run(&mut self, first: u32, count: u32, to_light: Mat4, viewport: [i32; 4], offset: (f32, f32)) {
-        self.casts.push(Cast { range: Range::Plain { first, count }, to_light, viewport, offset, places: (0, 0) });
+        self.casts.push(Cast { range: Range::Plain { first, count }, to_light, viewport, offset, places: (0, 0), parts: false });
     }
 
     /// As `cast_kept`, plain triangles kept as `kept_plain` keeps them (the same `v` and `stamp`).
     pub fn cast_kept_plain(&mut self, v: &mut Kept, stamp: u64, pos: &[[f32; 3]], to_light: Mat4, viewport: [i32; 4], offset: (f32, f32)) {
         if let Some(at) = self.keep.vertices(v, stamp, pos, None, None) {
-            self.casts.push(Cast { range: Range::Plain { first: Keep::VERTEX_BASE + at, count: pos.len() as u32 }, to_light, viewport, offset, places: (0, 0) });
+            self.casts.push(Cast { range: Range::Plain { first: Keep::VERTEX_BASE + at, count: pos.len() as u32 }, to_light, viewport, offset, places: (0, 0), parts: false });
         } else if self.fits(pos.len(), 0) {
             let first = self.pos.len() as u32;
             self.pos.extend_from_slice(pos);
             self.fill(None, None);
-            self.casts.push(Cast { range: Range::Plain { first, count: pos.len() as u32 }, to_light, viewport, offset, places: (0, 0) });
+            self.casts.push(Cast { range: Range::Plain { first, count: pos.len() as u32 }, to_light, viewport, offset, places: (0, 0), parts: false });
         }
     }
 
     /// A caster: `pos` by `idx` into the atlas's rect `viewport`, by `to_light`.
     pub fn cast(&mut self, pos: &[[f32; 3]], idx: &[u16], to_light: Mat4, viewport: [i32; 4], offset: (f32, f32)) {
         if let Some(range) = self.copy_indexed(pos, None, None, idx) {
-            self.casts.push(Cast { range, to_light, viewport, offset, places: (0, 0) });
+            self.casts.push(Cast { range, to_light, viewport, offset, places: (0, 0), parts: false });
         }
     }
 
@@ -1015,5 +1166,24 @@ mod tests {
         }
         assert!(l.cast_placed(&mut v, &pos, &mut i, &[0, 1, 2], 0, 5, Mat4::IDENTITY, [0, 0, 8, 8], (1.0, 1.0)));
         assert_eq!(l.casts[0].places, (0, 5));
+    }
+
+    /// A part kept among the places is its own bytes there, at a whole part's number.
+    #[test]
+    fn a_kept_part_is_its_bytes_among_the_places() {
+        let part = Part { m: [[1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 8.0], [9.0, 10.0, 11.0, 12.0]], col: [1, 2, 3, 4], q: 0.25, sun: -1.0, spare: 7.5 };
+        assert_eq!(core::mem::size_of::<Part>(), 2 * core::mem::size_of::<Place>());
+        let places = part.as_places();
+        // SAFETY: both are plain data of the same size, read as bytes.
+        let (a, b) = unsafe { (core::slice::from_raw_parts(&part as *const Part as *const u8, 64), core::slice::from_raw_parts(places.as_ptr() as *const u8, 64)) };
+        assert_eq!(a, b);
+        let mut l = DrawList::default();
+        let (mut odd, mut k) = (Kept::default(), Kept::default());
+        l.keep.places(&mut odd, 1, &[Place::default()]).unwrap();
+        let at = l.keep.parts(&mut k, 1, &[part, part]).unwrap();
+        assert_eq!(l.keep.places[at as usize * 2..at as usize * 2 + 2], places);
+        assert_eq!(l.keep.places[at as usize * 2 + 2..at as usize * 2 + 4], places);
+        assert_eq!(l.keep.parts(&mut k, 1, &[part, part]), Some(at));
+        assert!(at < DrawList::PART_BASE);
     }
 }

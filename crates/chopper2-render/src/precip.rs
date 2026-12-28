@@ -256,7 +256,7 @@ mod tests {
         let low = list.pos.iter().map(|v| v[1]).fold(f32::MAX, f32::min);
         let high = list.pos.iter().map(|v| v[1]).fold(f32::MIN, f32::max);
         assert!((low - at.y).abs() < 30.0 && high > BOLT_TOP.max(at.y + 100.0) - 30.0 && high < BOLT_TOP.max(at.y + 100.0) + 60.0, "{low} {high}");
-        assert!(!list.draws.last().unwrap().fog);
+        assert!(!list.state(list.draws.last().unwrap()).fog);
         assert!(b.shows() && !Bolt { age: 5.0, ..b }.shows() && Bolt { age: 7.0, ..b }.shows() && !Bolt { age: 20.0, ..b }.shows());
         assert!(b.light() > Bolt { age: 4.0, ..b }.light() && Bolt { age: BOLT_TICKS, ..b }.light() == 0.0);
         assert!(b.light_at(at) > b.light_at(cam.eye));

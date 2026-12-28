@@ -540,6 +540,14 @@ fn scene_hash(u: i32, v: i32, salt: u32) -> f32 {
     ((x ^ x >> 13) >> 8) as f32 / (1u32 << 24) as f32
 }
 
+/// Half the hangar's width and length, metres.
+pub const HANGAR_HALF: (f32, f32) = (24.0, 40.0);
+/// How far the hangar's slab goes down below its floor, metres (`HANGAR_FOUNDATION` in
+/// `assets/blender/build_models.py`): what is seen under it where the ground falls away.
+pub const HANGAR_FOUNDATION: f32 = 16.0;
+/// The hangar's heading: its doorway towards +z, the middle of the pad's edge.
+pub const HANGAR_YAW: f32 = 0.0;
+
 /// Chopper's scenery placement (`scene::objects`, less the mountains, which are now in the ground):
 /// trees in the forests, the base at the first pad, markers at every pad's corners, houses by the others.
 /// Heights from `ground`.
@@ -548,7 +556,16 @@ pub fn place_scenery(island: &Island, ground: impl Fn(f32, f32) -> f32) -> Vec<P
     let yaw = |u: i32, v: i32| scene_hash(u, v, 3) * TAU;
     let mut put = |model: usize, u: f32, v: f32, yaw: f32| {
         let (x, z) = (u * TEXEL_M, v * TEXEL_M);
-        out.push(Placed { model, pos: Vec3::new(x, ground(x, z), z), yaw });
+        let mut y = ground(x, z);
+        if model == scenery::HANGAR {
+            // (Its length lies along z at `HANGAR_YAW`.)
+            for a in -4..=4 {
+                for b in -3..=3 {
+                    y = y.max(ground(x + b as f32 * HANGAR_HALF.0 / 3.0, z + a as f32 * HANGAR_HALF.1 / 4.0));
+                }
+            }
+        }
+        out.push(Placed { model, pos: Vec3::new(x, y, z), yaw });
     };
     for v in (5..MAP - 5).step_by(10) {
         for u in (5..MAP - 5).step_by(10) {
@@ -565,7 +582,12 @@ pub fn place_scenery(island: &Island, ground: impl Fn(f32, f32) -> f32) -> Vec<P
             put(scenery::MARKER, pu + du * (h + 1.5), pv + dv * (h + 1.5), 0.0);
         }
         if k == 0 {
-            put(scenery::HANGAR, pu + h + 10.0, pv, TAU / 4.0);
+            // The hangar stands in a corner of the base's own level ground, open towards the middle of
+            // its edge (beside the pad the ground climbs 44 m in the hangar's length, and it hung in the
+            // air over the low end). On the highest ground under it, so that none comes up through its
+            // floor; its foundation (`HANGAR_FOUNDATION`) goes down to the rest.
+            let (hu, hv) = (pu + h - HANGAR_HALF.0 / TEXEL_M - 0.5, pv - HANGAR_HALF.1 / TEXEL_M);
+            put(scenery::HANGAR, hu, hv, HANGAR_YAW);
             put(scenery::TOWER, pu - h - 6.0, pv - h - 2.0, 0.0);
             for i in 0..4 {
                 put(scenery::HOUSE, pu - h - 8.0 + 5.0 * i as f32, pv + h + 9.0, 0.0);

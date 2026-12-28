@@ -170,6 +170,8 @@ impl Chart {
 }
 pub struct Display {
     pub language: u8,
+    /// Whose names the hints give the controller's buttons (`text::pad::Pad`).
+    pub pad: u8,
     mount: Option<Mat4>,
     chart: Chart,
     ink: Ink,
@@ -184,6 +186,7 @@ impl Display {
     pub(crate) fn new(mount: Option<Mat4>) -> Self {
         Self {
             language:0,
+            pad: 0,
             mount,
             chart: Chart::default(),
             ink: Ink::default(),
@@ -441,16 +444,17 @@ impl Display {
             ink.rect(298., y + 16., 82. * (value / max).clamp(0., 1.), 3., 4., colour);
         }
         ink.rect(0., 197., 390., 23., 2.5, DIM);
-        let msg = if self.epoch == 0 {
-            lang.get(K::Inbound)
+        let key = if self.epoch == 0 {
+            K::Inbound
         } else if !self.keys.active {
-            lang.get(K::MapSelect)
+            K::MapSelect
         } else if track {
-            lang.get(K::Release)
+            K::Release
         } else {
-            lang.get(K::MapKeys)
+            K::MapKeys
         };
-        ink.text(8., 203., 1.76, msg, if self.keys.active { AMBER } else { ICE });
+        let msg = lang.hint(key, crate::text::pad::Pad::at(self.pad));
+        ink.text(8., 203., 1.76, &msg, if self.keys.active { AMBER } else { ICE });
         list.to_eye(head * mount);
         list.plain(Kind::Flat, &ink.pos, &ink.col);
         list.letters.extend_from_slice(&ink.letters);

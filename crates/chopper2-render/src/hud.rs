@@ -49,6 +49,8 @@ pub struct Waypoint {
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Overlay {
     pub lang: u8,
+    /// Whose names the hints give the controller's buttons (`text::pad::Pad`).
+    pub pad: u8,
     pub menu: Option<[u8; 4]>,
     pub texts: Vec<Text>,
     pub waypoint: Option<Waypoint>,
@@ -264,7 +266,7 @@ impl Hud {
             self.waypoint(camera, wp, floor);
         }
         if let Some(view) = overlay.menu {
-            Page { out: &mut self.letters, width: w, height: h }.menu(lang, view)
+            Page { out: &mut self.letters, width: w, height: h }.menu(lang, crate::text::pad::Pad::at(overlay.pad), view)
         }
         (&self.pos, &self.col)
     }
@@ -309,9 +311,13 @@ mod tests {
             for i in 0..TAGS.len() {
                 let lang = Lang::at(i);
                 let label = lang.fmt(K::Site, &[lang.get(K::Airfield), lang.town("CEDAR")]);
-                for dir in [[1., 0.05, 0.1], [-1., 0.05, -0.1], [0., 0., 1.], [0., 0., -1.], [0.05, 1., 0.1], [0.05, -1., -0.1], [1., 0.2, 1.], [-1., 0.2, 1.], [1., -0.3, -1.], [-1., 0.4, -1.], [0.9, 0., -1.], [-0.9, 0., -1.]] {
+                for (n, dir) in [[1., 0.05, 0.1], [-1., 0.05, -0.1], [0., 0., 1.], [0., 0., -1.], [0.05, 1., 0.1], [0.05, -1., -0.1], [1., 0.2, 1.], [-1., 0.2, 1.], [1., -0.3, -1.], [-1., 0.4, -1.], [0.9, 0., -1.], [-0.9, 0., -1.]].into_iter().enumerate() {
                     let waypoint = Some(Waypoint { pos: Vec3::new(dir[0], dir[1], dir[2]) * 4000., label: label.clone(), colour: AMBER });
-                    let overlay = Overlay { lang: lang.index(), menu: Some([i as u8 % 4, i as u8 + 1, 0, 30]), waypoint, ..Default::default() };
+                    // Each controller's names for the buttons, in the hints over the flight and in the menu.
+                    let pad = (n % 3) as u8;
+                    let hint = |key, y| Text { text: lang.hint(key, crate::text::pad::Pad::at(pad)).into_owned(), x: 0.5, y, align: Align::Centre, colour: AMBER };
+                    let texts = vec![hint(K::Retry, 0.23), hint(K::FlightHint, 0.35), hint(K::PauseHint, 0.395)];
+                    let overlay = Overlay { lang: lang.index(), pad, menu: Some([i as u8 % 4, i as u8 + 1, 0, 30]), texts, waypoint };
                     let (pos, _) = hud.build(&camera, &[], 0.45, &overlay);
                     assert!(pos.iter().all(|p| (0. ..=w).contains(&p[0]) && (0. ..=h).contains(&p[1])), "{width}: a line off the screen towards {dir:?}: {:?}", &pos[8..]);
                     // (After the boresight's four lines.)

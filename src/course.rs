@@ -66,14 +66,14 @@ impl Course {
     pub fn hud(&self, overlay: &mut Overlay) {
         overlay.texts.clear();
         overlay.waypoint = None;
+        use chopper2_render::text::{Key as K, Lang, pad::Pad};
+        let (lang, pad) = (Lang::at(overlay.lang as usize), Pad::at(overlay.pad));
         let mut line = |text, y, colour| overlay.texts.push(Text { text, x: 0.5, y, align: Align::Centre, colour });
-        use chopper2_render::text::{Key as K, Lang};
-        let lang = Lang::at(overlay.lang as usize);
         let name = lang.get(K::Coast);
         let score = lang.fmt(K::Score, &[&format!("{}", self.points)]);
         if self.done {
             line(format!("{name}   {} / 3   {score}", self.next), 0.16, GREEN);
-            line(lang.get(K::Retry).into(), 0.23, AMBER);
+            line(lang.hint(K::Retry, pad).into_owned(), 0.23, AMBER);
             line(lang.get(K::SaveScore).into(), 0.30, CYAN);
         } else {
             let time = lang.fmt(K::Time, &[&format!("{}", (LIMIT - self.elapsed).div_ceil(60))]);

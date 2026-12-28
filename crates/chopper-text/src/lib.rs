@@ -10,6 +10,7 @@ type Run = (&'static str, usize, usize, u32);
 include!("catalog.rs");
 pub mod lettering;
 pub mod menu;
+pub mod pad;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct Lang(u8);

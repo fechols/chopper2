@@ -93,6 +93,8 @@ static void on_wheel(const Event *e)
 }
 static int16_t stick(double v) { return (int16_t)(v * 32767 + (v < 0 ? -0.5 : 0.5)); }
 
+/* The controller last used (-1: none yet), whose buttons the hints name. */
+static int pad_used = -1;
 static uint32_t read_pads(const Gamepad *all, int16_t *pads)
 {
     uint32_t n = 0;
@@ -105,6 +107,9 @@ static uint32_t read_pads(const Gamepad *all, int16_t *pads)
         for (int a = 0; a < 4; a++) to[a] = stick(p->axes[a]);
         to[4] = stick(p->buttons[6].value), to[5] = stick(p->buttons[7].value);
         to[6] = (int16_t)(mask >> 12 | (mask & 63) << 4 | (mask & 512) << 1 | (mask & 256) << 3 | (mask & 3072) << 2);
+        bool used = mask != 0;
+        for (int a = 0; a < 6; a++) used |= to[a] > 16384 || to[a] < -16384;
+        if (used) pad_used = i;
     }
     pthread_mutex_lock(&mouse_lock);
     if (mouse_x || mouse_y || mouse_buttons || lift) {

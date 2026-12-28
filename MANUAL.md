@@ -42,6 +42,15 @@ The picture is 720 lines high and as wide as the display, from 16:9 through 32:9
 
 Use the pause menu to change the language, frame rate or radio speech. Settings persist between flights.
 
+The table names an Xbox controller's buttons. The buttons are in the same places on any controller, and the hints on screen name them as the controller last used does.
+
+| Xbox | PlayStation | Nintendo |
+| --- | --- | --- |
+| A, B, X, Y | ✕, ○, □, △ | B, A, Y, X |
+| LB, RB | L1, R1 | L, R |
+| LT, RT | L2, R2 | ZL, ZR |
+| Start | Options | + |
+
 ## Audio
 
 The score uses **20 recordings** stored as 48 kHz mono Ogg Opus at 128 kbps. Each of ten themes has two takes. Flight shuffles the first six themes. Last Stand plays when your side holds less than a quarter of the occupied sites. A win plays Victory followed by Federation. A loss plays Horror. Ending music can finish across the automatic restart.

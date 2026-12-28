@@ -114,6 +114,8 @@ pub struct Step {
 
 pub struct Play<'w> {
     pub menu: chopper2_render::text::menu::Menu,
+    /// The controller in use: the hints name its buttons.
+    pub pad: chopper2_render::text::pad::Pad,
     pub world: &'w World,
     pub game: Game,
     pub life: crate::life::Life,
@@ -195,6 +197,7 @@ impl<'w> Play<'w> {
     pub fn restart_demo(&mut self, setup: Setup, prepared: crate::Prepared) {
         let mut next = Self::start_demo(self.world, setup, prepared, false);
         next.menu = self.menu;
+        next.pad = self.pad;
         next.renderer = self.renderer.take();
         *self = next;
     }
@@ -225,6 +228,7 @@ impl<'w> Play<'w> {
             world,
             game,
             menu: Default::default(),
+            pad: Default::default(),
             life,
             setup,
             dashboard: Dashboard::new(setup.start),
@@ -415,7 +419,7 @@ impl<'w> Play<'w> {
         // The console adds this to its own flight hints in the cartridge.
         if !paused && clock.saturating_sub(self.setup.start) < 300 {
             use chopper2_render::{hud::{Align, Text, AMBER}, text::Key};
-            let text = self.menu.lang().get(Key::PauseHint).into();
+            let text = self.menu.lang().hint(Key::PauseHint, self.pad).into_owned();
             picture.overlay.texts.push(Text { text, x: 0.5, y: 0.385, align: Align::Centre, colour: AMBER });
         }
         let renderer = self.renderer.as_mut().expect("renderer moved to another CPU");
@@ -473,6 +477,7 @@ impl<'w> Play<'w> {
             Default::default()
         };
         overlay.lang = lang.index();
+        overlay.pad = self.pad.index();
         overlay.menu = paused.then(|| self.menu.view());
         let ticker = brief.ticker;
         // Night vision: by its switch (auto, on, off in turn), or by itself in the dark and in fog.
@@ -620,6 +625,7 @@ impl Renderer {
         };
         self.scene.living = p.living;
         self.scene.cockpit.display.language = p.overlay.lang;
+        self.scene.cockpit.display.pad = p.overlay.pad;
         self.scene.draw(list, p.world, &p.view, &contents);
         if p.fixture {
             return;

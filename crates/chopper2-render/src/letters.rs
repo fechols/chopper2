@@ -89,7 +89,7 @@ impl Page<'_> {
             self.fill(x - 0.011, y + j * r, 0.022, 0.0025, c);
         }
     }
-    pub fn menu(&mut self, l: Lang, [cursor, choice, warning, fps]: [u8; 4]) {
+    pub fn menu(&mut self, l: Lang, pad: crate::text::pad::Pad, [cursor, choice, warning, fps]: [u8; 4]) {
         use crate::text::menu::{FrameRate, PICKER, QUIET, RATE_ROW, VOICE_ROW};
         let (fps, voice) = (fps & !QUIET, fps & QUIET == 0);
         let focus = [26, 70, 67, 255];
@@ -143,7 +143,7 @@ impl Page<'_> {
             }
             self.centre(
                 l,
-                l.get(if warning != 0 { K::Session } else { K::PauseHint }),
+                &l.hint(if warning != 0 { K::Session } else { K::PauseHint }, pad),
                 0.5,
                 0.7,
                 0.6,
@@ -173,6 +173,6 @@ impl Page<'_> {
                 self.centre(lang, s, x, y, 0.19, 0.044, if selected { AMBER } else { GREEN });
             }
         }
-        self.centre(l, l.get(K::Choose), 0.5, 0.813, 0.62, 0.035, CYAN);
+        self.centre(l, &l.hint(K::Choose, pad), 0.5, 0.813, 0.62, 0.035, CYAN);
     }
 }

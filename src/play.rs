@@ -37,7 +37,7 @@ struct ZpPad {
     buttons: u16,
 }
 
-use chopper2_render::text::{menu::{Menu, Preference}, Lang, Key as K};
+use chopper2_render::text::{menu::{Menu, Preference}, pad::Pad as Make, Lang, Key as K};
 
 fn preferences() -> Menu {
     let mut tag = [0; 8];
@@ -75,6 +75,7 @@ unsafe extern "C" {
     fn sample_number() -> u64;
     fn sample_gaps() -> u64;
     fn zp_poll(pads: *mut ZpPad, keys: *mut u32) -> u32;
+    fn zp_pad_name(to: *mut u8, room: u32) -> u32;
     fn zp_rumble(low: u32, high: u32, ms: u32);
 }
 
@@ -304,6 +305,7 @@ fn flight<'w>(
     let (start, mut aircraft) = link.reset(&mut play);
     let mut video = Video::new(&mut play);
     let mut panel = PanelKeys::default();
+    let mut pad_name = [0u8; 64];
     crate::println!(
         "Chopper 2 | {} CPUs | population {}%",
         crate::cpu_count(),
@@ -349,6 +351,20 @@ fn flight<'w>(
                 video.drawn += 1;
             }
             return false;
+        }
+        // The hints name the buttons of the controller last used.
+        let mut name = [0u8; 64];
+        // SAFETY: room for a controller's name.
+        let k = unsafe { zp_pad_name(name.as_mut_ptr(), name.len() as u32) } as usize;
+        if name != pad_name {
+            pad_name = name;
+            play.pad = Make::from_name(core::str::from_utf8(&name[..k.min(64)]).unwrap_or(""));
+        }
+        // (A test cartridge is built for one make: a headless console has no controller's name.)
+        match option_env!("CHOPPER_PAD") {
+            Some("playstation") => play.pad = Make::PlayStation,
+            Some("nintendo") => play.pad = Make::Nintendo,
+            _ => {}
         }
         if !paused && !release { panel.poll(&mut held, &mut pads[..n.min(PORTS)]); }
         let on = |k: u32| held >> k & 1 != 0;
@@ -541,7 +557,7 @@ fn flight<'w>(
                 let lang = Lang::at(p.overlay.lang as usize);
                 let hint=match hint {0..300=>K::FlightHint, 300..600=>K::TrialHint, 600..750=>K::SupplyHint, _=>K::ColdHint};
                 for (key, y) in [(hint, 0.35), (K::PauseHint, 0.395)] {
-                    p.overlay.texts.push(Text { text: lang.get(key).into(), x: 0.5, y, align: Align::Centre, colour: AMBER });
+                    p.overlay.texts.push(Text { text: lang.hint(key, Make::at(p.overlay.pad)).into_owned(), x: 0.5, y, align: Align::Centre, colour: AMBER });
                 }
             }
             let flight = play.flight(p, link.epoch, clock, panel.selected);

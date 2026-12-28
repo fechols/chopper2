@@ -42,6 +42,20 @@ void zp_init(void)
     while (readInputTick(&sample)) queued = true;
 }
 
+/* The name of the controller last used, or else of the first connected
+ * (the console gives SDL's), without a terminator. Returns its length. */
+uint32_t zp_pad_name(char *to, uint32_t room)
+{
+    const Gamepad *pad = NULL;
+    if (pad_used >= 0 && sample.gamepads[pad_used].connected) pad = &sample.gamepads[pad_used];
+    for (int i = 0; !pad && i < GAMEPADS; i++)
+        if (sample.gamepads[i].connected) pad = &sample.gamepads[i];
+    if (!pad) return 0;
+    uint32_t n = 0;
+    while (n < room && n < sizeof pad->id && pad->id[n]) to[n] = pad->id[n], n++;
+    return n;
+}
+
 double sample_ms(void) { return sample.timestamp; }
 uint64_t sample_number(void) { return sample.sequence; }
 uint64_t sample_gaps(void) { return gaps; }

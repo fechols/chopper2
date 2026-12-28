@@ -297,4 +297,32 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn the_waypoint_and_the_menus_keep_inside_a_wide_screen() {
+        // 43:18 (3440 x 1440) and 32:9 at the HUD's 540 lines.
+        for width in [1290, 1920] {
+            let (w, h) = (width as f32, 540.);
+            let camera = Camera { eye: Vec3::default(), yaw: 0., pitch: 0., roll: 0., fov: 1., aspect: w / h, near: 1., far: 9500. };
+            let mut hud = Hud::new(width, 540);
+            let (mut least, mut most) = (w, 0f32);
+            for i in 0..TAGS.len() {
+                let lang = Lang::at(i);
+                let label = lang.fmt(K::Site, &[lang.get(K::Airfield), lang.town("CEDAR")]);
+                for dir in [[1., 0.05, 0.1], [-1., 0.05, -0.1], [0., 0., 1.], [0., 0., -1.], [0.05, 1., 0.1], [0.05, -1., -0.1], [1., 0.2, 1.], [-1., 0.2, 1.], [1., -0.3, -1.], [-1., 0.4, -1.], [0.9, 0., -1.], [-0.9, 0., -1.]] {
+                    let waypoint = Some(Waypoint { pos: Vec3::new(dir[0], dir[1], dir[2]) * 4000., label: label.clone(), colour: AMBER });
+                    let overlay = Overlay { lang: lang.index(), menu: Some([i as u8 % 4, i as u8 + 1, 0, 30]), waypoint, ..Default::default() };
+                    let (pos, _) = hud.build(&camera, &[], 0.45, &overlay);
+                    assert!(pos.iter().all(|p| (0. ..=w).contains(&p[0]) && (0. ..=h).contains(&p[1])), "{width}: a line off the screen towards {dir:?}: {:?}", &pos[8..]);
+                    // (After the boresight's four lines.)
+                    for p in &pos[8..] {
+                        (least, most) = (least.min(p[0]), most.max(p[0]));
+                    }
+                    assert!(hud.letters.iter().all(|v| v.xyw[0].abs() <= 1. && v.xyw[1].abs() <= 1.), "{width}: lettering off the screen towards {dir:?}");
+                }
+            }
+            // The arrow goes out to the screen's own edges, not those of a 16:9 picture within it.
+            assert!(least < INSET * 2. && most > w - INSET * 2., "{width}: arrows from {least} to {most}");
+        }
+    }
 }

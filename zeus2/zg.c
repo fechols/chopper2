@@ -32,13 +32,25 @@ static uint32_t scene_width, scene_height;
 
 uint32_t zg_render_height(void) { return H; }
 
-/* The flight CPU and the renderer query the same immutable startup mode.
- * Preserve vertical field of view. Smaller aspect ratios keep the cockpit
- * intact in a centred 16:9 picture. No shared mutable state during boot. */
+/* The picture's shape: the console's suggestion, as wide as its display
+ * from 16:9 through the manifest's 32:9. Preserve vertical field of view,
+ * so a wider picture shows more to the sides. The flight CPU and the
+ * renderer each read it once at startup and keep it (a rank's memory is
+ * its own): the HUD, the scene and the surface never disagree, and a
+ * window reshaped later shows the same picture inside bars. */
 static void output_size(uint32_t *w, uint32_t *h)
 {
-    *w = 1920;
-    *h = 1080;
+    static uint32_t width, height;
+    if (!height) {
+        const int32_t iw = windowInnerWidth(), ih = windowInnerHeight();
+        width = iw > 0 && ih > 0 ? (uint32_t)iw : 1920;
+        height = iw > 0 && ih > 0 ? (uint32_t)ih : 1080;
+        /* (The console keeps to these limits already.) */
+        if (width * 9 < height * 16) width = (height * 16 + 4) / 9;
+        if (width * 9 > height * 32) width = height * 32 / 9;
+    }
+    *w = width;
+    *h = height;
 }
 
 static uint32_t width_at(uint32_t w, uint32_t h, uint32_t lines)

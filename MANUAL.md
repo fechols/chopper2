@@ -24,6 +24,8 @@ sh zeus2/build.sh
 
 Set `ZEUS2` to use another SDK checkout or `ZEUS_BIN` to select another directory containing `zeus2` and `zeus-cart`. The build bakes the island, compiles the shaders, packs the cartridge and validates it. The required art, speech, fonts and music are in ordinary Git files. No audio encoder is needed to build the game.
 
+The picture is 720 lines high and as wide as the display, from 16:9 through 32:9. A wider display shows more to the sides. The game reads the shape once at startup, so a window reshaped later shows the same picture inside bars.
+
 ## Controls
 
 | Action | Keyboard | Controller |

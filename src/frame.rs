@@ -131,7 +131,7 @@ unsafe extern "C" {
 
 /// Same coordinates for the flight camera, renderer, glass and HUD.
 pub fn logical_size() -> (u32, u32) {
-    // SAFETY: reads only the console's immutable preferred mode.
+    // SAFETY: reads the console's suggested picture shape, kept from this rank's first call.
     (unsafe { zg_logical_width() }, 540)
 }
 

@@ -274,6 +274,22 @@ mod tests {
     }
 
     #[test]
+    fn rain_lands_across_a_wide_glass_in_round_drops() {
+        // 32:9 at 540 and at 720 lines: the same drops, as large for the frame's height.
+        let (mut g, mut tall) = (Glass::new(1920, 540), Glass::new(2560, 720));
+        run(&mut g, 300, 1.0, 0.0, 0.0);
+        run(&mut tall, 300, 1.0, 0.0, 0.0);
+        let (mut shown, mut scaled) = (Vec::new(), Vec::new());
+        g.show(&mut shown);
+        tall.show(&mut scaled);
+        for (edge, name) in [(0.0, "left"), (1440.0, "right")] {
+            assert!(shown.iter().any(|d| d[0] >= edge && d[0] < edge + 480.0), "no drops in the {name} quarter");
+        }
+        assert!(shown.iter().all(|d| d[0] > -LARGEST && d[0] < 1920.0 + LARGEST));
+        assert!(scaled.iter().any(|d| d[0] > 1920.0) && scaled.iter().all(|d| d[0] < 2560.0 + LARGEST * 4.0 / 3.0));
+    }
+
+    #[test]
     fn the_same_rain_wets_the_glass_the_same_way() {
         let (mut a, mut b) = (Glass::new(960, 540), Glass::new(960, 540));
         run(&mut a, 500, 0.7, 0.1, 30.0);

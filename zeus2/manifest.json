@@ -8,6 +8,8 @@
   ],
   "entry": "main.wasm",
   "buffering": "triple",
+  "renderHeight": 720,
+  "maxAspectRatio": "32:9",
   "pipelines": "pipelines.bin",
   "shaders": [
     "cast.vert.spv",

@@ -2,7 +2,7 @@
 //! The renderer holds no animal or journey state and can miss frames safely.
 use crate::{
     Camera, DrawList,
-    list::Kind,
+    list::{Kept, Kind, Lit},
     shadow::Rect,
     weather::{Light, hash},
 };
@@ -148,20 +148,94 @@ const PAINT: [Colour; 8] = [
     [0.88, 0.92, 0.95],
 ];
 
+/// What the GPU lights a face from (`Kind::Lit`): its colour in full sun, and its normal with its share
+/// of the sun. Nothing here is lit on the CPU.
+type Paint = ([u8; 4], [u8; 4]);
+
+/// A face lying in the open, `sunlit` of the sun reaching it (level ground's light).
+fn open(albedo: Colour, sunlit: f32) -> Paint {
+    (Lit::colour(albedo, 0.), Lit::normal(UP, sunlit))
+}
+
+/// A face that shines by itself (a lamp): no normal tells the GPU so (`lit.vert`).
+const LAMP: Paint = ([255, 239, 158, 255], [128, 128, 128, 255]);
+
 #[derive(Default)]
 struct Faces {
     pos: Vec<[f32; 3]>,
     col: Vec<[u8; 4]>,
+    nrm: Vec<[u8; 4]>,
 }
 impl Faces {
     fn clear(&mut self) {
         self.pos.clear();
         self.col.clear();
+        self.nrm.clear();
     }
-    fn add(&mut self, pts: [V; 3], colour: [u8; 4]) {
+    fn add(&mut self, pts: [V; 3], paint: Paint) {
         self.pos.extend(pts.map(<[f32; 3]>::from));
-        self.col.extend([colour; 3]);
+        self.col.extend([paint.0; 3]);
+        self.nrm.extend([paint.1; 3]);
     }
+}
+
+/// A body that stood as it stands for two frames or more: its faces, kept on the GPU until it moves
+/// or changes (`Batch::held`), so it is built once and not again.
+struct Held {
+    faces: Faces,
+    kept: core::cell::Cell<Kept>,
+    /// The frame it was last shown in.
+    used: u32,
+}
+
+/// Hands `f` each stretch of `runs` (each a first vertex and how many) that lies together: bodies kept
+/// one after another on the GPU are one draw.
+fn merge(runs: &mut [(u32, u32)], mut f: impl FnMut(u32, u32)) {
+    runs.sort_unstable();
+    let mut now: Option<(u32, u32)> = None;
+    for &(at, n) in runs.iter() {
+        now = match now {
+            Some((first, count)) if first + count == at => Some((first, count + n)),
+            Some((first, count)) => {
+                f(first, count);
+                Some((at, n))
+            }
+            None => Some((at, n)),
+        };
+    }
+    if let Some((first, count)) = now {
+        f(first, count);
+    }
+}
+
+/// What a body is built from, as one number: its pose, which of the distances that change its shape
+/// it is within, the night's lamps and its share of the sun. The same number is the same faces.
+fn key_of(a: &Pose, d2: f32, night: f32, shade: f32) -> u64 {
+    struct Fnv(u64);
+    impl core::fmt::Write for Fnv {
+        fn write_str(&mut self, s: &str) -> core::fmt::Result {
+            for b in s.bytes() {
+                self.0 = (self.0 ^ b as u64).wrapping_mul(0x100_0000_01b3);
+            }
+            Ok(())
+        }
+    }
+    use core::fmt::Write;
+    let mut h = Fnv(0xcbf2_9ce4_8422_2325);
+    let _ = write!(h, "{:?}", a.form);
+    // (Every distance a body's shape changes at: the `near` of each form, a squad's and a field's.)
+    let ring = [94.0f32, 100., 112., 114., 120., 195., 225., 260., 310., 340., 365.].iter().filter(|&&r| d2 < r * r).count() as u32;
+    let lamps = (night > 0.18) as u32 + (night > 0.3) as u32 + (night > 0.4) as u32;
+    for w in [
+        a.p.x.to_bits(), a.p.y.to_bits(), a.p.z.to_bits(), a.dir.x.to_bits(), a.dir.y.to_bits(), a.dir.z.to_bits(),
+        a.phase.to_bits(), a.action.to_bits(), a.variant, a.passengers as u32, a.stock[0] as u32 | (a.stock[1] as u32) << 8,
+        ring, lamps, shade.to_bits(),
+    ] {
+        for b in w.to_le_bytes() {
+            h.0 = (h.0 ^ b as u64).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+    h.0
 }
 
 #[derive(Default)]
@@ -177,6 +251,21 @@ pub(super) struct Batch {
     visible: Vec<(f32, Pose)>,
     crowns: Vec<(f32, Pose)>,
     pub(super) squads: Vec<V>,
+    /// Bodies that keep still, by what they are built from (`key_of`), and this frame's: each one's
+    /// number and whether it casts. `seen` is the numbers of the frame before, in order.
+    held: crate::compat::HashMap<u64, Held>,
+    shown: Vec<(u64, bool)>,
+    seen: Vec<u64>,
+    keys: Vec<u64>,
+    /// Scratch: where this frame's still bodies lie on the GPU.
+    runs: Vec<(u32, u32)>,
+    /// The far patches in view (each one's distance, squared, and which), and those whose crowns are
+    /// shown with how many of their vertices.
+    far: Vec<(f32, (i32, i32))>,
+    far_shown: Vec<((i32, i32), u32)>,
+    frame: u32,
+    /// What the GPU lights this frame's faces by.
+    lit: Lit,
 }
 fn v(x: f32, y: f32, z: f32) -> V {
     V::new(x, y, z)
@@ -188,8 +277,6 @@ struct Body<'a> {
     x: V,
     y: V,
     z: V,
-    light: &'a Light,
-    sun: V,
     shade: f32,
     out: &'a mut Faces,
     shadow: Option<&'a mut Vec<[f32; 3]>>,
@@ -201,12 +288,8 @@ impl Body<'_> {
     fn tri(&mut self, t: [V; 3], c: Colour) {
         let [a, b, d] = t.map(|p| self.pos(p));
         let n = (b - a).cross(d - a);
-        let light = if c[0] > 1. {
-            [255, 239, 158, 255]
-        } else {
-            self.light.open(c, n.dot(self.sun) * self.shade / n.length().max(1e-7))
-        };
-        self.out.add([a, b, d], light);
+        let paint = if c[0] > 1. { LAMP } else { (Lit::colour(c, 0.), Lit::normal(n * (1. / n.length().max(1e-7)), self.shade)) };
+        self.out.add([a, b, d], paint);
         if let Some(buf) = self.shadow.as_mut() {
             buf.extend([a, b, d].map(<[f32; 3]>::from));
         }
@@ -844,6 +927,67 @@ struct Patch {
     lo: V,
     hi: V,
     far: usize,
+    /// Its trees as the crowns they are from afar, once it is all that far (`FAR`).
+    crowns: Option<Crowns>,
+}
+
+/// From here on every tree of a patch is a crown (`canopy::distant`'s furthest handoff), and the patch
+/// draws them all from the GPU's memory.
+const FAR: f32 = 390.;
+
+/// A far patch's crowns, made once and kept on the GPU: no tree of it is built again while the patch
+/// stays as it is (`stamp`: what has burnt in it and which pools have filled).
+struct Crowns {
+    faces: Faces,
+    /// Each tree, the furthest seen first: the share of the horizon it is seen to (`canopy::range`),
+    /// and where its vertices end. Fewer are drawn the further the patch is.
+    ends: Vec<(f32, u32)>,
+    kept: core::cell::Cell<Kept>,
+    stamp: u64,
+}
+
+impl Patch {
+    /// What changes which of its trees stand: the burnt cells of its tile and the pools in or by it.
+    fn stamp(&self, key: (i32, i32), env: &crate::environment::Environment) -> u64 {
+        let mut stamp = 1;
+        if let Ok(k) = env.scars.binary_search_by_key(&key, |t| t.key) {
+            for (i, &w) in env.scars[k].bits.iter().enumerate() {
+                stamp ^= w.rotate_left(i as u32 * 7 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            }
+        }
+        for s in &env.pastures {
+            if s.pool_radius > 0. && s.at.x > self.lo.x - 16. && s.at.x < self.hi.x + 16. && s.at.z > self.lo.z - 16. && s.at.z < self.hi.z + 16. {
+                stamp = (stamp ^ s.at.x.to_bits() as u64 ^ (s.at.z.to_bits() as u64) << 32).wrapping_mul(0x100_0000_01b3);
+            }
+        }
+        stamp
+    }
+
+    /// Makes its crowns if it has none for `stamp`.
+    fn grow(&mut self, h: &Heightfield, env: &crate::environment::Environment, stamp: u64) {
+        if self.crowns.as_ref().is_some_and(|c| c.stamp == stamp) {
+            return;
+        }
+        let mut trees: Vec<(f32, Pose)> = self.plants[..self.far]
+            .iter()
+            .filter(|a| {
+                canopy::tree(a.form)
+                    && !env.burnt(a.p)
+                    && !env.pastures.iter().any(|s| s.pool_radius > 0. && (a.p.x - s.at.x).powi(2) + (a.p.z - s.at.z).powi(2) < 16. * 16.)
+            })
+            .map(|&a| (canopy::range(a, 1.), a))
+            .collect();
+        trees.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut faces = Faces::default();
+        let mut ends = Vec::with_capacity(trees.len());
+        for (share, a) in trees {
+            canopy::far_crown(&mut faces, h, a);
+            ends.push((share, faces.pos.len() as u32));
+        }
+        // (Its place on the GPU stays with the patch: other contents under another stamp.)
+        let kept = self.crowns.take().map(|c| c.kept).unwrap_or_default();
+        self.crowns = Some(Crowns { faces, ends, kept, stamp });
+    }
 }
 impl Patch {
     fn new(mut plants: Vec<Pose>) -> Self {
@@ -861,7 +1005,7 @@ impl Patch {
                 far += 1;
             }
         }
-        Self { plants, lo, hi, far }
+        Self { plants, lo, hi, far, crowns: None }
     }
 }
 
@@ -920,7 +1064,7 @@ impl Batch {
         self.density.wind_fx
     }
 
-    fn ground_cover(&mut self, h: &Heightfield, camera: &Camera, light: &Light, sun: V, live: &Living, time: f32) {
+    fn ground_cover(&mut self, h: &Heightfield, camera: &Camera, live: &Living, time: f32) {
         let env = &live.environment;
         let fr = camera.frustum();
         let eye = camera.eye;
@@ -967,7 +1111,7 @@ impl Batch {
                     // at full recovery and leave the burnt trees in place.
                     let green = tile.regrowth(o, env.seconds);
                     let colour =
-                        light.open([0.235 + ash + green * 0.045, 0.182 + ash + green * 0.17, 0.136 + ash], sun.y);
+                        open([0.235 + ash + green * 0.045, 0.182 + ash + green * 0.17, 0.136 + ash], 1.);
                     self.roads.add([a, b, c], colour);
                     self.roads.add([a, c, d], colour);
                 }
@@ -1009,7 +1153,7 @@ impl Batch {
                     }
                     let u = v(c, 0., -s) * size;
                     let w = v(s, 0., c) * size * 0.6;
-                    let color = light.open([0.47, 0.40 + 0.08 * hash(seed, i + 77), 0.19], sun.y);
+                    let color = open([0.47, 0.40 + 0.08 * hash(seed, i + 77), 0.19], 1.);
                     self.roads.add([at(q - u), at(q + w), at(q + u)], color);
                     self.roads.add([at(q - u), at(q + u), at(q - w)], color);
                 }
@@ -1018,9 +1162,9 @@ impl Batch {
             if radius <= 0. {
                 continue;
             }
-            let deep = light.open([0.13, 0.42, 0.49], sun.y);
-            let ripple = light.open([0.58, 0.78, 0.73], sun.y);
-            let reed = light.open([0.43, 0.52, 0.13], sun.y);
+            let deep = open([0.13, 0.42, 0.49], 1.);
+            let ripple = open([0.58, 0.78, 0.73], 1.);
+            let reed = open([0.43, 0.52, 0.13], 1.);
             let rim = |k: u32| {
                 let (s, c) = (k as f32 * core::f32::consts::TAU / 20.).sin_cos();
                 let d = v(c, 0., s);
@@ -1032,8 +1176,8 @@ impl Batch {
             let mut last = rim(0);
             for i in 1..=20 {
                 let next = rim(i % 20);
-                let mud = light.open([0.46, 0.37 + hash(seed, i + 89) * 0.10, 0.21], sun.y);
-                let shoal = light.open([0.21, 0.49 + hash(seed, i + 43) * 0.08, 0.52], sun.y);
+                let mud = open([0.46, 0.37 + hash(seed, i + 89) * 0.10, 0.21], 1.);
+                let shoal = open([0.21, 0.49 + hash(seed, i + 43) * 0.08, 0.52], 1.);
                 self.roads.add([at(o), next[0], last[0]], deep);
                 for (j, colour) in [shoal, mud].into_iter().enumerate() {
                     self.roads.add([last[j], next[j], next[j + 1]], colour);
@@ -1063,7 +1207,7 @@ impl Batch {
             let phase = (time * 1.4 + r.age * 0.75).rem_euclid(1.);
             let radius = r.radius * (0.2 + 0.64 * phase);
             let width = r.power * (1. - phase) * 0.95;
-            let color = light.open([0.48, 0.76, 0.86], sun.y);
+            let color = open([0.48, 0.76, 0.86], 1.);
             let mut prev = v(1., 0., 0.);
             let centre = v(r.at.x, 0.13, r.at.z);
             for i in 1..=28 {
@@ -1123,7 +1267,7 @@ impl Batch {
                     continue;
                 }
                 let push = env.bend(p, time, 1.8);
-                let color = light.open([0.32 + hash(seed, 115) * 0.26, 0.53, 0.14], sun.y * h.sunlit(u, w));
+                let color = open([0.32 + hash(seed, 115) * 0.26, 0.53, 0.14], h.sunlit(u, w));
                 for tip in [v(0.26, 0., 0.), v(-0.09, 0., 0.24), v(-0.19, 0., -0.18)] {
                     let a = p - tip;
                     let b = p + tip;
@@ -1150,10 +1294,15 @@ impl Batch {
         self.visible.clear();
         self.crowns.clear();
         self.squads.clear();
+        self.shown.clear();
+        self.keys.clear();
+        self.far.clear();
+        self.far_shown.clear();
+        self.frame += 1;
+        self.lit = Lit::placed(&chopper_world::math::Mat4::IDENTITY, world.terrain.look.sun, 1., light.ambient, (1. - light.base) * light.sun, false, false);
         let h = &world.heightfield;
         let eye = camera.eye;
         let fr = camera.frustum();
-        let sun = world.terrain.look.sun;
         let mut consider =
             |a: Pose, range: f32, r: f32, plant: bool| {
                 let d = a.p - eye;
@@ -1222,7 +1371,15 @@ impl Batch {
                 if n == 0 || !fr.sees(patch.lo, patch.hi) {
                     continue;
                 }
+                // A patch this far is all crowns: they are drawn from the GPU's memory, not built.
+                let far = closest >= FAR * FAR;
+                if far {
+                    self.far.push((closest, (i, j)));
+                }
                 for &a in &patch.plants[..n] {
+                    if far && canopy::tree(a.form) {
+                        continue;
+                    }
                     let range = match a.form {
                         Shrub | Log => 155.,
                         Stone => a.action * 97.,
@@ -1238,8 +1395,9 @@ impl Batch {
             if matches!(p.form, Pine | Spruce | Aspen | Oak | Shrub | Stone | Log) { *d + 160000. } else { *d }
         };
         self.visible.sort_unstable_by(|a, b| key(a).total_cmp(&key(b)));
+        let mut still = 0;
         for (index, &(d2, a)) in self.visible.iter().enumerate() {
-            if self.faces.pos.len() >= quality.foreground {
+            if self.faces.pos.len() + still >= quality.foreground {
                 // If the foreground runs out of faces, fill gaps between
                 // close trees and the first row of distant silhouettes.
                 for &(d, p) in &self.visible[index..] {
@@ -1255,27 +1413,38 @@ impl Batch {
             }
             let x = width.normalized();
             let cast = d2 < quality.caster_range * quality.caster_range
-                && self.shadow.len() < quality.casters
+                && self.shadow.len() + still < quality.casters
                 && !matches!(a.form, Fish | Dolphin | Whale | Trawler);
             let shade = h.sunlit(a.p.x, a.p.z);
+            if matches!(a.form, Military(Field::Squad { .. })) {
+                self.squads.push(a.p);
+            }
+            // A body that is not a plant (those are too many for a draw each, and move in the wind) and
+            // is built from what it was built from the frame before keeps still: it is built once, for
+            // the GPU to keep, and only shown after that.
+            let key = (!matches!(a.form, Pine | Spruce | Aspen | Oak | Shrub | Stone | Log)).then(|| key_of(&a, d2, night, shade));
+            if let Some(key) = key {
+                self.keys.push(key);
+                if let Some(held) = self.held.get_mut(&key) {
+                    held.used = self.frame;
+                    still += held.faces.pos.len();
+                    self.shown.push((key, cast));
+                    continue;
+                }
+            }
+            let keep = key.filter(|k| self.seen.binary_search(k).is_ok());
+            let mut own = Faces::default();
             let mut b = Body {
                 at: a.p,
                 x,
                 y: a.dir.cross(x),
                 z: a.dir,
-                light,
-                sun,
                 shade,
-                out: &mut self.faces,
-                shadow: if cast { Some(&mut self.shadow) } else { None },
+                out: if keep.is_some() { &mut own } else { &mut self.faces },
+                shadow: if cast && keep.is_none() { Some(&mut self.shadow) } else { None },
             };
             match a.form {
-                Military(form) => {
-                    if matches!(form, Field::Squad { .. }) {
-                        self.squads.push(a.p);
-                    }
-                    b.field(form, a, h, d2, night);
-                }
+                Military(form) => b.field(form, a, h, d2, night),
                 Bird | Gull | Hawk => b.bird(a, d2 < 120. * 120.),
                 Cow | Wolf | Bison | Antelope | Rabbit => b.mammal(a, d2 < 114. * 114.),
                 Dolphin | Whale | Fish => b.swimmer(a, d2 < 100. * 100.),
@@ -1288,8 +1457,43 @@ impl Batch {
                 Barn | House => b.building(a, d2 < 340. * 340.),
                 _ => b.plant(a, d2 < 126. * 126., &live.environment, time, d2.sqrt()),
             }
+            if let Some(key) = keep {
+                still += own.pos.len();
+                self.held.insert(key, Held { faces: own, kept: Default::default(), used: self.frame });
+                self.shown.push((key, cast));
+            }
         }
-        self.skyline(h, light, sun, quality.crowns);
+        // (The numbers of this frame's bodies, for the next to know which kept still; and the kept ones
+        // that have not been shown for a while are let go.)
+        core::mem::swap(&mut self.seen, &mut self.keys);
+        self.seen.sort_unstable();
+        if self.held.len() > 2 * self.shown.len() + 64 {
+            let frame = self.frame;
+            self.held.retain(|_, b| frame - b.used < 240);
+        }
+        self.skyline(h, quality.crowns);
+        // The far patches' crowns, the nearest patches first, share what is left of the crowns' number.
+        let mut room = quality.crowns.saturating_sub(self.crowns.len());
+        self.far.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        for &(closest, key) in &self.far {
+            if room == 0 {
+                break;
+            }
+            let Some(patch) = self.cells.get_mut(&key) else {
+                continue;
+            };
+            let stamp = patch.stamp(key, &live.environment);
+            patch.grow(h, &live.environment, stamp);
+            let Some(c) = &patch.crowns else {
+                continue;
+            };
+            let distance = closest.sqrt();
+            let n = c.ends.partition_point(|e| e.0 * horizon > distance).min(room);
+            if n > 0 {
+                room -= n;
+                self.far_shown.push((key, c.ends[n - 1].1));
+            }
+        }
         for &[a, b] in &live.roads {
             if self.roads.pos.len() > 6000 {
                 break;
@@ -1307,7 +1511,7 @@ impl Batch {
             let at = |p: V| v(p.x, h.surface(p.x, p.z) + 0.14, p.z);
             let (l, m, n, o) =
                 (at(a - side - d * 0.4), at(b - side + d * 0.4), at(b + side + d * 0.4), at(a + side - d * 0.4));
-            let c = light.open([0.47, 0.425, 0.36], sun.y * h.sunlit(a.x, a.z));
+            let c = open([0.47, 0.425, 0.36], h.sunlit(a.x, a.z));
             // Sample the crown too. A single quad cuts through the ground
             // where a village road climbs over a small ridge.
             if (eye - a).length() < 440. {
@@ -1331,7 +1535,7 @@ impl Batch {
             let side = UP.cross(d) * if short && !crossing { 0.8 } else { 1.35 };
             let at = |p: V| v(p.x, h.surface(p.x, p.z) + if crossing { 0.22 } else { 0.14 }, p.z);
             let col = if crossing { WHITE } else { [0.69, 0.62, 0.51] };
-            let c = light.open(col, sun.y * h.sunlit(a.x, a.z));
+            let c = open(col, h.sunlit(a.x, a.z));
             for i in 0..if crossing { 5 } else { pieces } {
                 let (p, q) = if crossing {
                     let p = a + d * (2.2 + 1.55 * i as f32);
@@ -1349,12 +1553,26 @@ impl Batch {
                 self.roads.add([l, n, o], c);
             }
         }
-        self.ground_cover(h, camera, light, sun, live, time);
+        self.ground_cover(h, camera, live, time);
     }
     pub(super) fn cast(&mut self, list: &mut DrawList, rect: &Rect, offset: (f32, f32)) -> bool {
+        // (The bodies that keep still: those that lie together on the GPU in one draw.)
+        self.runs.clear();
+        for &(key, cast) in &self.shown {
+            if let Some(b) = self.held.get(&key).filter(|b| cast && !b.faces.pos.is_empty()) {
+                let mut k = b.kept.get();
+                match list.hold(&mut k, 0, &b.faces.pos, None, None) {
+                    Some(at) => self.runs.push((at, b.faces.pos.len() as u32)),
+                    None => list.cast_kept_plain(&mut k, 0, &b.faces.pos, rect.light, rect.viewport, offset),
+                }
+                b.kept.set(k);
+            }
+        }
+        let any = !self.runs.is_empty();
+        merge(&mut self.runs, |first, count| list.cast_run(first, count, rect.light, rect.viewport, offset));
         let n = self.shadow.len();
         if n == 0 {
-            return false;
+            return any;
         }
         if list.pos.len() + n > 300000 || list.idx.len() + n > 950000 {
             list.limited = true;
@@ -1366,11 +1584,63 @@ impl Batch {
         list.cast(&self.shadow, &self.indices[..n], rect.light, rect.viewport, offset);
         true
     }
-    pub(super) fn draw(&self, list: &mut DrawList) {
-        for (kind, faces) in [(Kind::Decal, &self.roads), (Kind::Flat, &self.faces)] {
+    pub(super) fn draw(&mut self, list: &mut DrawList) {
+        // (All of it is in the world's space and lit by the GPU: each face has its colour and normal.)
+        list.lit(self.lit);
+        for (kind, faces) in [(Kind::LitDecal, &self.roads), (Kind::Lit, &self.faces)] {
             let n = faces.pos.len().min(330000usize.saturating_sub(list.pos.len())) / 3 * 3;
             list.limited |= n < faces.pos.len();
-            list.plain(kind, &faces.pos[..n], &faces.col[..n]);
+            list.plain_shaded(kind, &faces.pos[..n], &faces.col[..n], &faces.nrm[..n]);
         }
+        self.runs.clear();
+        for &(key, _) in &self.shown {
+            if let Some(b) = self.held.get(&key).filter(|b| !b.faces.pos.is_empty()) {
+                let mut k = b.kept.get();
+                match list.hold(&mut k, 0, &b.faces.pos, Some(&b.faces.col), Some(&b.faces.nrm)) {
+                    Some(at) => self.runs.push((at, b.faces.pos.len() as u32)),
+                    None => list.plain_shaded(Kind::Lit, &b.faces.pos, &b.faces.col, &b.faces.nrm),
+                }
+                b.kept.set(k);
+            }
+        }
+        for &(key, n) in &self.far_shown {
+            let Some(c) = self.cells.get(&key).and_then(|p| p.crowns.as_ref()) else {
+                continue;
+            };
+            let mut k = c.kept.get();
+            let f = &c.faces;
+            match list.hold(&mut k, c.stamp, &f.pos, Some(&f.col), Some(&f.nrm)) {
+                Some(at) => self.runs.push((at, n)),
+                None => list.plain_shaded(Kind::Lit, &f.pos[..n as usize], &f.col[..n as usize], &f.nrm[..n as usize]),
+            }
+            c.kept.set(k);
+        }
+        merge(&mut self.runs, |first, count| list.run(Kind::Lit, first, count));
+    }
+}
+
+#[cfg(test)]
+mod still_tests {
+    use super::*;
+
+    /// Bodies kept one after another are one draw, in whatever order they were shown.
+    #[test]
+    fn bodies_that_lie_together_are_one_draw() {
+        let mut runs = vec![(900, 30), (100, 60), (160, 90), (250, 6), (300, 3)];
+        let mut out = Vec::new();
+        merge(&mut runs, |first, count| out.push((first, count)));
+        assert_eq!(out, [(100, 156), (300, 3), (900, 30)]);
+    }
+
+    /// A body's number is the same while it is built from the same, and another when its pose, the
+    /// distance that changes its shape, the night's lamps or its share of the sun is.
+    #[test]
+    fn a_body_s_number_follows_what_it_is_built_from() {
+        let a = Pose::new(House, v(10., 2., 30.), v(0., 0., 1.), 7);
+        let k = key_of(&a, 300. * 300., 0., 1.);
+        assert_eq!(k, key_of(&a, 290. * 290., 0.1, 1.));
+        let moved = Pose { p: v(10., 2., 30.5), ..a };
+        let others = [key_of(&moved, 300. * 300., 0., 1.), key_of(&a, 350. * 350., 0., 1.), key_of(&a, 300. * 300., 0.5, 1.), key_of(&a, 300. * 300., 0., 0.5), key_of(&Pose { form: Barn, ..a }, 300. * 300., 0., 1.)];
+        assert!(others.iter().all(|&o| o != k));
     }
 }

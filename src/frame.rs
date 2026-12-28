@@ -43,6 +43,8 @@ struct ZgDraw {
     first: u32,
     count: u32,
     base: u32,
+    /// A mesh at many places (`Draw::places`).
+    places: [u32; 2],
     depth: [f32; 2],
     /// Polygon offset: units, slope factor.
     bias: [f32; 2],
@@ -57,6 +59,7 @@ struct ZgCast {
     first: u32,
     count: u32,
     base: u32,
+    places: [u32; 2],
     viewport: [i32; 4],
     bias: [f32; 2],
     clip: [[f32; 4]; 4],
@@ -91,9 +94,9 @@ struct ZgFrame {
     n_idx: u32,
     letters: u32,
     n_letters: u32,
-    /// The kept arrays (`Keep`'s positions, colours, colours in shadow and indices), which the GPU has
-    /// after the frame's own in its arrays, and the parts of them it has not yet.
-    kept: [u32; 4],
+    /// The kept arrays (`Keep`'s positions, colours, colours in shadow and indices, which the GPU has
+    /// after the frame's own in its arrays, and its places), and the parts of them it has not yet.
+    kept: [u32; 5],
     spans: *const chopper2_render::list::Span,
     n_spans: u32,
     /// The light the GPU lights the ground by (`weather::world`), as so many `vec4`.
@@ -197,10 +200,14 @@ impl Screen {
             _ => ([0.0; 3], [0.0, 0.0]),
         };
         let blank = Push { clip: Mat4::IDENTITY.0, eye_z: [0.0; 4], fog: [0.0; 4], fog_range: [0.0; 2], seed, flash: 0.0, atlas: [[0.0; 4]; 3], window: [0.0; 4], far_atlas: [[0.0; 4]; 3], far_window: [0.0; 4] };
+        // (What plants move by is the world block's last rows.)
+        if let Some(n) = list.world.len().checked_sub(list.wind.len()) {
+            list.world[n..].copy_from_slice(&list.wind);
+        }
         self.casts.clear();
         for c in &list.casts {
             let (indexed, first, count, base) = range(c.range);
-            self.casts.push(ZgCast { indexed, first, count, base, viewport: c.viewport, bias: [c.offset.1 * UNITS, c.offset.0], clip: (self.fix * c.to_light).0 });
+            self.casts.push(ZgCast { indexed, first, count, base, places: [c.places.0, c.places.1], viewport: c.viewport, bias: [c.offset.1 * UNITS, c.offset.0], clip: (self.fix * c.to_light).0 });
         }
         self.draws.clear();
         for d in &list.draws {
@@ -215,6 +222,8 @@ impl Screen {
                 Kind::GroundOwn => (13, OVERLAY_OFFSET),
                 Kind::Lit => (14, (0.0, 0.0)),
                 Kind::LitReceiver => (15, (0.0, 0.0)),
+                Kind::LitPlaced => (16, (0.0, 0.0)),
+                Kind::LitDecal => (17, OVERLAY_OFFSET),
                 // The console's GPU draws no self.lines.
                 Kind::Wire => continue,
             };
@@ -231,7 +240,7 @@ impl Screen {
                 far_window: d.receive.far_window,
                 ..blank
             };
-            self.draws.push(ZgDraw { kind, indexed, first, count, base, depth: [d.depth.0, d.depth.1], bias: [bias.1 * UNITS, bias.0], block, lit: [d.lit.sun, d.lit.up, d.lit.light, d.lit.glow] });
+            self.draws.push(ZgDraw { kind, indexed, first, count, base, places: [d.places.0, d.places.1], depth: [d.depth.0, d.depth.1], bias: [bias.1 * UNITS, bias.0], block, lit: [d.lit.sun, d.lit.up, d.lit.light, d.lit.glow] });
         }
         // A line a pixel wide is a rectangle half a pixel to each side of it, across its shorter way,
         // and half a pixel longer at each end.
@@ -281,7 +290,7 @@ impl Screen {
             // the cockpit is: the HUD is this side of the windscreen (chopper2-gpu's scene).
             n_vert: list.pos.len() as u32,
             n_idx: list.idx.len() as u32,
-            kept: [crate::gpu_addr(list.keep.pos.as_ptr()), crate::gpu_addr(list.keep.col.as_ptr()), crate::gpu_addr(list.keep.shade.as_ptr()), crate::gpu_addr(list.keep.idx.as_ptr())],
+            kept: [crate::gpu_addr(list.keep.pos.as_ptr()), crate::gpu_addr(list.keep.col.as_ptr()), crate::gpu_addr(list.keep.shade.as_ptr()), crate::gpu_addr(list.keep.idx.as_ptr()), crate::gpu_addr(list.keep.places.as_ptr())],
             spans: list.keep.spans.as_ptr(),
             n_spans: list.keep.spans.len() as u32,
             world: list.world.as_ptr(),

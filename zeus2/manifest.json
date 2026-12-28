@@ -17,6 +17,8 @@
     "receiver.frag.spv",
     "ground.vert.spv",
     "lit.vert.spv",
+    "placed.vert.spv",
+    "placed_cast.vert.spv",
     "own.frag.spv",
     "drop.vert.spv",
     "drop.frag.spv",

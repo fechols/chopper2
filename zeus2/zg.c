@@ -57,10 +57,13 @@ uint32_t zg_logical_width(void)
 /* After a frame's own vertices and indices, those kept from frame to frame
  * (chopper2-render's `Keep`). */
 enum { KEPT_VERTICES = 600000, KEPT_INDICES = 1500000 };
+/* And the places of meshes drawn at many (chopper2-render's `Place`). */
+enum { KEPT_PLACES = 65536, PLACE_BYTES = 32 };
 enum { VERTICES = 350000, INDICES = 1000000, LINE_VERTICES = 6 * 8192, GLASS_VERTICES = 6 * 1024, BLOCKS = 16384 };
 
 typedef struct {
     uint32_t kind, indexed, first, count, base;
+    uint32_t places[2];         /* a mesh at many places: the first of them, how many (0: at one) */
     float depth[2];
     float bias[2];              /* units, slope factor */
     uint32_t block[BLOCK_WORDS + LIT_WORDS];
@@ -68,6 +71,7 @@ typedef struct {
 
 typedef struct {
     uint32_t indexed, first, count, base;
+    uint32_t places[2];
     int32_t viewport[4];
     float bias[2];
     uint32_t clip[16];
@@ -75,7 +79,7 @@ typedef struct {
 
 /* Part of a kept array that the GPU has not yet. */
 typedef struct {
-    uint32_t stream, first, count;     /* 0 positions, 1 colours, 2 in shadow, 3 indices */
+    uint32_t stream, first, count;     /* 0 positions, 1 colours, 2 in shadow, 3 indices, 4 places */
 } zg_span;
 
 typedef struct {
@@ -92,7 +96,7 @@ typedef struct {
     /* How much of the arrays the frame uses. */
     uint32_t n_vert, n_idx;
     uint32_t letters, n_letters;
-    uint32_t kept[4];
+    uint32_t kept[5];
     const zg_span *spans;
     uint32_t n_spans;
     const float *world;         /* the World block, n_world vec4s (none: no ground) */
@@ -119,8 +123,8 @@ static WGPUShaderModule text_vs, text_fs;
 static WGPURenderPipeline text_pipe;
 static WGPUBindGroup font_group;
 static WGPUBuffer text_buf;
-static WGPUBuffer pos_buf, col_buf, shade_buf, idx_buf, line_pos_buf, line_col_buf, glass_buf, block_buf, world_buf;
-static WGPUShaderModule ground_vs, own_fs, lit_vs;
+static WGPUBuffer pos_buf, col_buf, shade_buf, idx_buf, place_buf, line_pos_buf, line_col_buf, glass_buf, block_buf, world_buf;
+static WGPUShaderModule ground_vs, own_fs, lit_vs, placed_vs, placed_cast_vs;
 static uint8_t *stage;                  /* a frame's blocks */
 static uint32_t staged;
 static WGPUTextureView frame_view, frame_depth_view, atlas_view;
@@ -398,9 +402,9 @@ static WGPUBindGroup font_make(WGPUBindGroupLayout layout, const uint8_t *mask, 
 
 /* Scene draw IDs are shared with src/frame.rs. */
 enum { K_FLAT, K_RECEIVER, K_OVERLAY, K_DECAL, K_CAST, K_LINE, K_TEXT, K_DROP, K_FXAA, K_SMOKE = 9, K_UPSCALE,
-       K_GROUND, K_GROUND_FLAT, K_GROUND_OWN, K_LIT, K_LIT_RECEIVER };
+       K_GROUND, K_GROUND_FLAT, K_GROUND_OWN, K_LIT, K_LIT_RECEIVER, K_LIT_PLACED, K_LIT_DECAL, K_CAST_PLACED };
 /* The light the ground is lit by (world.glsl's World block), in vec4s. */
-enum { WORLD_WORDS = 4 * (5 + 3 * 15) };
+enum { WORLD_WORDS = 4 * (5 + 3 * 15 + 11) };
 
 static WGPUVertexAttribute attribute(WGPUVertexFormat format, uint32_t offset, uint32_t location)
 {
@@ -415,13 +419,16 @@ static WGPURenderPipeline pipeline_make(int kind, int32_t units, float slope)
 {
     /* The draw list's arrays as they are: positions in buffer 0, colours in
      * 1, shadowed colours in 2. A drop's corner is six floats in one. */
-    WGPUVertexAttribute a[3];
-    WGPUVertexBufferLayout b[3] = { WGPU_VERTEX_BUFFER_LAYOUT_INIT, WGPU_VERTEX_BUFFER_LAYOUT_INIT, WGPU_VERTEX_BUFFER_LAYOUT_INIT };
+    WGPUVertexAttribute a[6];
+    WGPUVertexBufferLayout b[4] = { WGPU_VERTEX_BUFFER_LAYOUT_INIT, WGPU_VERTEX_BUFFER_LAYOUT_INIT, WGPU_VERTEX_BUFFER_LAYOUT_INIT, WGPU_VERTEX_BUFFER_LAYOUT_INIT };
     size_t nb = 0;
+    bool placed = kind == K_LIT_PLACED || kind == K_CAST_PLACED;
     WGPUShaderModule vs = flat_vs, fs = flat_fs;
     bool depth = false, write = false, cull = false, scene = true;
     switch (kind) {
     case K_CAST: vs = cast_vs, fs = NULL, nb = 1, depth = write = true; break;
+    case K_CAST_PLACED: vs = placed_cast_vs, fs = NULL, nb = 1, depth = write = true; break;
+    case K_LIT_PLACED: vs = placed_vs, nb = 3, depth = write = cull = true; break;
     case K_FLAT: nb = 2, depth = write = cull = true; break;
     case K_RECEIVER: vs = receiver_vs, fs = receiver_fs, nb = 3, depth = write = cull = true; break;
     case K_OVERLAY: vs = receiver_vs, fs = receiver_fs, nb = 3, depth = cull = true; break;
@@ -433,6 +440,7 @@ static WGPURenderPipeline pipeline_make(int kind, int32_t units, float slope)
     case K_LIT: vs = lit_vs, nb = 3, depth = write = cull = true; break;
     case K_LIT_RECEIVER: vs = lit_vs, fs = receiver_fs, nb = 3, depth = write = cull = true; break;
     case K_DECAL: nb = 2, depth = true; break;
+    case K_LIT_DECAL: vs = lit_vs, nb = 3, depth = true; break;
     case K_TEXT: vs = text_vs, fs = text_fs, scene = false; break;
     case K_LINE: nb = 2, scene = false; break;
     case K_SMOKE: vs = smoke_vs, fs = smoke_fs, nb = 3, depth = true, scene = false; break;
@@ -464,6 +472,17 @@ static WGPURenderPipeline pipeline_make(int kind, int32_t units, float slope)
             b[i].attributeCount = 1;
             b[i].attributes = &a[i];
         }
+        if (placed) {
+            /* After the mesh's arrays, its places: one for each instance. */
+            a[3] = attribute(WGPUVertexFormat_Float32x3, 0, 3);
+            a[4] = attribute(WGPUVertexFormat_Float32x4, 12, 4);
+            a[5] = attribute(WGPUVertexFormat_Unorm8x4, 28, 5);
+            b[nb].arrayStride = PLACE_BYTES;
+            b[nb].stepMode = WGPUVertexStepMode_Instance;
+            b[nb].attributeCount = 3;
+            b[nb].attributes = &a[3];
+            nb++;
+        }
     }
 
     WGPUColorTargetState target = WGPU_COLOR_TARGET_STATE_INIT;
@@ -493,7 +512,7 @@ static WGPURenderPipeline pipeline_make(int kind, int32_t units, float slope)
     ds.depthBiasSlopeScale = slope;
 
     WGPURenderPipelineDescriptor desc = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
-    desc.layout = kind == K_CAST ? cast_layout : scene ? scene_layout : post_layout;
+    desc.layout = kind == K_CAST || kind == K_CAST_PLACED ? cast_layout : scene ? scene_layout : post_layout;
     desc.vertex.module = vs;
     desc.vertex.entryPoint = STR("main");
     desc.vertex.bufferCount = nb;
@@ -567,6 +586,7 @@ void zg_init(uint32_t atlas_size, const uint8_t *mask, uint32_t width, uint32_t 
     col_buf = buffer_make((VERTICES + KEPT_VERTICES) * 4, WGPUBufferUsage_Vertex);
     shade_buf = buffer_make((VERTICES + KEPT_VERTICES) * 4, WGPUBufferUsage_Vertex);
     idx_buf = buffer_make((INDICES + KEPT_INDICES) * 2, WGPUBufferUsage_Index);
+    place_buf = buffer_make(KEPT_PLACES * PLACE_BYTES, WGPUBufferUsage_Vertex);
     line_pos_buf = buffer_make(LINE_VERTICES * 12, WGPUBufferUsage_Vertex);
     line_col_buf = buffer_make(LINE_VERTICES * 4, WGPUBufferUsage_Vertex);
     text_buf = buffer_make(TEXT_VERTICES * 24, WGPUBufferUsage_Vertex);
@@ -628,6 +648,7 @@ void zg_init(uint32_t atlas_size, const uint8_t *mask, uint32_t width, uint32_t 
     receiver_vs = module_of("receiver.vert.spv"), receiver_fs = module_of("receiver.frag.spv");
     ground_vs = module_of("ground.vert.spv"), own_fs = module_of("own.frag.spv");
     lit_vs = module_of("lit.vert.spv");
+    placed_vs = module_of("placed.vert.spv"), placed_cast_vs = module_of("placed_cast.vert.spv");
     drop_vs = module_of("drop.vert.spv"), drop_fs = module_of("drop.frag.spv");
     fxaa_fs = module_of("fxaa.frag.spv");
 
@@ -651,10 +672,14 @@ void zg_init(uint32_t atlas_size, const uint8_t *mask, uint32_t width, uint32_t 
     pipeline_of(K_GROUND_OWN, overlay);
     pipeline_of(K_LIT, plain);
     pipeline_of(K_LIT_RECEIVER, plain);
+    pipeline_of(K_LIT_PLACED, plain);
     pipeline_of(K_DECAL, overlay);
+    pipeline_of(K_LIT_DECAL, overlay);
     pipeline_of(K_SMOKE, plain);
     pipeline_of(K_CAST, (float[2]){512, 1.5f});
     pipeline_of(K_CAST, (float[2]){1024, 2});
+    pipeline_of(K_CAST_PLACED, (float[2]){512, 1.5f});
+    pipeline_of(K_CAST_PLACED, (float[2]){1024, 2});
 }
 
 /* The RAM at one of the frame's addresses. */
@@ -695,12 +720,13 @@ static uint32_t block_put(const uint32_t *block, unsigned words)
     return last_at;
 }
 
-static void draw(WGPURenderPassEncoder pass, uint32_t indexed, uint32_t first, uint32_t count, uint32_t base)
+static void draw(WGPURenderPassEncoder pass, uint32_t indexed, uint32_t first, uint32_t count, uint32_t base, const uint32_t places[2])
 {
+    uint32_t n = places[1] ? places[1] : 1;
     if (indexed)
-        wgpuRenderPassEncoderDrawIndexed(pass, count, 1, first, (int32_t)base, 0);
+        wgpuRenderPassEncoderDrawIndexed(pass, count, n, first, (int32_t)base, places[0]);
     else
-        wgpuRenderPassEncoderDraw(pass, count, 1, first, 0);
+        wgpuRenderPassEncoderDraw(pass, count, n, first, places[0]);
 }
 
 static WGPUSurfaceTexture picture;
@@ -719,10 +745,10 @@ uint32_t zg_frame(const zg_frame_t *f, uint64_t tag, uint32_t height, uint32_t f
     /* What is new in the kept arrays, to where the frame's own end. */
     for (uint32_t i = 0; i < f->n_spans; i++) {
         const zg_span *s = &f->spans[i];
-        static const uint32_t stride[4] = { 12, 4, 4, 2 };
-        need(s->stream < 4 && (uint64_t)s->first + s->count <= (s->stream == 3 ? KEPT_INDICES : KEPT_VERTICES), "room for the kept arrays");
-        WGPUBuffer to = s->stream == 0 ? pos_buf : s->stream == 1 ? col_buf : s->stream == 2 ? shade_buf : idx_buf;
-        uint64_t unit = stride[s->stream], base = s->stream == 3 ? INDICES : VERTICES;
+        static const uint32_t stride[5] = { 12, 4, 4, 2, PLACE_BYTES };
+        need(s->stream < 5 && (uint64_t)s->first + s->count <= (s->stream == 4 ? KEPT_PLACES : s->stream == 3 ? KEPT_INDICES : KEPT_VERTICES), "room for the kept arrays");
+        WGPUBuffer to = s->stream == 0 ? pos_buf : s->stream == 1 ? col_buf : s->stream == 2 ? shade_buf : s->stream == 3 ? idx_buf : place_buf;
+        uint64_t unit = stride[s->stream], base = s->stream == 4 ? 0 : s->stream == 3 ? INDICES : VERTICES;
         wgpuQueueWriteBuffer(queue, to, (base + s->first) * unit, (const uint8_t *)ram(f->kept[s->stream]) + s->first * unit, (s->count * unit + 3) & ~3ull);
     }
     if (f->n_world) {
@@ -749,13 +775,14 @@ uint32_t zg_frame(const zg_frame_t *f, uint64_t tag, uint32_t height, uint32_t f
         if (reading) desc.timestampWrites = &begin_stamp;
         WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(encoder, &desc);
         wgpuRenderPassEncoderSetVertexBuffer(pass, 0, pos_buf, 0, WGPU_WHOLE_SIZE);
+        wgpuRenderPassEncoderSetVertexBuffer(pass, 1, place_buf, 0, WGPU_WHOLE_SIZE);
         wgpuRenderPassEncoderSetIndexBuffer(pass, idx_buf, WGPUIndexFormat_Uint16, 0, WGPU_WHOLE_SIZE);
         const zg_cast *now = NULL;
         uint32_t bound = 0;
         for (uint32_t i = 0; i < f->n_casts; i++) {
             const zg_cast *c = &f->casts[i];
-            if (!now || now->bias[0] != c->bias[0] || now->bias[1] != c->bias[1])
-                wgpuRenderPassEncoderSetPipeline(pass, pipeline_of(K_CAST, c->bias));
+            if (!now || now->bias[0] != c->bias[0] || now->bias[1] != c->bias[1] || !now->places[1] != !c->places[1])
+                wgpuRenderPassEncoderSetPipeline(pass, pipeline_of(c->places[1] ? K_CAST_PLACED : K_CAST, c->bias));
             if (!now || memcmp(now->viewport, c->viewport, sizeof c->viewport)) {
                 const int32_t *v = c->viewport;
                 wgpuRenderPassEncoderSetViewport(pass, (float)v[0], (float)v[1], (float)v[2], (float)v[3], 0.0f, 1.0f);
@@ -765,7 +792,7 @@ uint32_t zg_frame(const zg_frame_t *f, uint64_t tag, uint32_t height, uint32_t f
             uint32_t at = block_put(c->clip, 16);
             if (i == 0 || at != bound) wgpuRenderPassEncoderSetBindGroup(pass, 0, block_group, 1, &at);
             bound = at;
-            draw(pass, c->indexed, c->first, c->count, c->base);
+            draw(pass, c->indexed, c->first, c->count, c->base, c->places);
         }
         wgpuRenderPassEncoderEnd(pass);
         wgpuRenderPassEncoderRelease(pass);
@@ -793,6 +820,7 @@ uint32_t zg_frame(const zg_frame_t *f, uint64_t tag, uint32_t height, uint32_t f
         wgpuRenderPassEncoderSetVertexBuffer(pass, 0, pos_buf, 0, WGPU_WHOLE_SIZE);
         wgpuRenderPassEncoderSetVertexBuffer(pass, 1, col_buf, 0, WGPU_WHOLE_SIZE);
         wgpuRenderPassEncoderSetVertexBuffer(pass, 2, shade_buf, 0, WGPU_WHOLE_SIZE);
+        wgpuRenderPassEncoderSetVertexBuffer(pass, 3, place_buf, 0, WGPU_WHOLE_SIZE);
         wgpuRenderPassEncoderSetIndexBuffer(pass, idx_buf, WGPUIndexFormat_Uint16, 0, WGPU_WHOLE_SIZE);
         const zg_draw *now = NULL;
         uint32_t bound = 0;
@@ -805,11 +833,11 @@ uint32_t zg_frame(const zg_frame_t *f, uint64_t tag, uint32_t height, uint32_t f
             if (!now || now->depth[0] != d->depth[0] || now->depth[1] != d->depth[1])
                 wgpuRenderPassEncoderSetViewport(pass, 0.0f, 0.0f, (float)scene_width, (float)scene_height, d->depth[0], d->depth[1]);
             now = d;
-            bool lit = d->kind == K_LIT || d->kind == K_LIT_RECEIVER;
+            bool lit = d->kind == K_LIT || d->kind == K_LIT_RECEIVER || d->kind == K_LIT_PLACED || d->kind == K_LIT_DECAL;
             uint32_t at = block_put(d->block, lit ? BLOCK_WORDS + LIT_WORDS : BLOCK_WORDS);
             if (i == 0 || at != bound) wgpuRenderPassEncoderSetBindGroup(pass, 0, block_group, 1, &at);
             bound = at;
-            draw(pass, d->indexed, d->first, d->count, d->base);
+            draw(pass, d->indexed, d->first, d->count, d->base, d->places);
         }
         wgpuRenderPassEncoderEnd(pass);
         wgpuRenderPassEncoderRelease(pass);

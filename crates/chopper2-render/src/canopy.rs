@@ -74,26 +74,21 @@ impl Body<'_> {
     }
 }
 
+/// `a` as the crown it is from afar, into `out`.
+pub(super) fn far_crown(out: &mut Faces, h: &Heightfield, a: Pose) {
+    let mut body = Body { at: a.p - UP * (a.action * 0.09), x: UP.cross(a.dir), y: UP, z: a.dir, shade: h.sunlit(a.p.x, a.p.z), out, shadow: None };
+    body.crown(a, true);
+}
+
 impl Batch {
-    pub(super) fn skyline(&mut self, h: &Heightfield, light: &Light, sun: V, limit: usize) {
+    pub(super) fn skyline(&mut self, h: &Heightfield, limit: usize) {
         // Keep skyline work separate from the budget for nearby life.
         if self.crowns.len() > limit {
             self.crowns.select_nth_unstable_by(limit, |a, b| a.0.total_cmp(&b.0));
             self.crowns.truncate(limit);
         }
         for &(_, a) in &self.crowns {
-            let mut body = Body {
-                at: a.p - UP * (a.action * 0.09),
-                x: UP.cross(a.dir),
-                y: UP,
-                z: a.dir,
-                light,
-                sun,
-                shade: h.sunlit(a.p.x, a.p.z),
-                out: &mut self.faces,
-                shadow: None,
-            };
-            body.crown(a, true);
+            far_crown(&mut self.faces, h, a);
         }
     }
 }
@@ -101,7 +96,6 @@ impl Batch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chopper_world::Look;
     #[test]
     fn canopy_has_a_separate_budget_and_follows_the_same_clearings() {
         let h = Heightfield {
@@ -127,11 +121,10 @@ mod tests {
             assert!(distant(a, 411. * 411.));
             assert!(range(a, 780.) > 411.);
         }
-        let look = Look::default();
         let mut batch = Batch::default();
         batch.crowns.extend(tile.iter().cycle().take(420).enumerate().map(|(i, &a)| (i as f32, a)));
-        batch.faces.add([V::default(); 3], [123; 4]);
-        batch.skyline(&h, &Light::clear(&look), look.sun, crate::quality::Detail::Minimum.profile().crowns);
+        batch.faces.add([V::default(); 3], ([123; 4], [123; 4]));
+        batch.skyline(&h, crate::quality::Detail::Minimum.profile().crowns);
         assert_eq!(batch.faces.col[0], [123; 4]);
         assert_eq!(batch.crowns.len(), 108);
         assert!(batch.crowns.iter().all(|(d, _)| *d < 108.));

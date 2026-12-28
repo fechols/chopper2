@@ -232,7 +232,9 @@ const SNOW_GROUND: f32 = 3.0;
 /// The numbers the GPU lights the ground by (the `World` block of `world.glsl`, as many `vec4`):
 /// `light`, or None for the world as it was baked; `shaded`, each class's colour in shadow as baked.
 /// What `Light::ground` works out per vertex, the GPU works out from these.
-pub const WORLD: usize = 5 + 3 * Class::ALL.len();
+pub const WORLD: usize = 5 + 3 * Class::ALL.len() + WIND;
+/// Its last rows: what plants move by (`DrawList::wind`, put there as the frame is shown).
+pub const WIND: usize = 11;
 pub fn world(light: Option<&Light>, shaded: &[[u8; 4]]) -> Vec<[f32; 4]> {
     let l = light.copied().unwrap_or(Light { ambient: 0.0, sun: 0.0, tint: [1.0; 3], wet: 1.0, depth: 0.0, base: 0.0, pool: [0.0; 3], mist: 0.0, mist_colour: [0.0; 3] });
     let mut w = Vec::with_capacity(WORLD);
@@ -247,6 +249,7 @@ pub fn world(light: Option<&Light>, shaded: &[[u8; 4]]) -> Vec<[f32; 4]> {
     }));
     w.extend((0..Class::ALL.len()).map(|k| shaded.get(k).map_or([0.0; 4], |s| [s[0] as f32 / 255.0, s[1] as f32 / 255.0, s[2] as f32 / 255.0, 0.0])));
     w.extend(Class::ALL.iter().map(|&c| ground_traits(c)));
+    w.extend([[0.0; 4]; WIND]);
     w
 }
 

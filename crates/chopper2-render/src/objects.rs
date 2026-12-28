@@ -1,5 +1,7 @@
-//! Drawing models (forked from chopperfpga's `chopper-render`): the scenery, baked once into pre-lit meshes per 256 m cell (a near and a far version),
-//! and the units, lit face by face each frame from their own orientation. Everything is drawn indexed
+//! Drawing models (forked from chopperfpga's `chopper-render`): the scenery, each model kept once on the
+//! GPU (a near and a far version) and drawn at its places, a 256 m cell's in one draw, and the units,
+//! kept likewise and placed by each draw. The GPU lights them all and bends the trees in the wind:
+//! no vertex is touched from frame to frame. Everything is drawn indexed
 //! (`models::index`): each face's colour on its own provoking vertex, its other corners shared, about a
 //! third of the vertices a plain triangle list has.
 #[cfg(not(feature = "std"))]
@@ -14,7 +16,7 @@ use chopper_world::models::{Indexed, Model, Placed, index};
 use chopper_world::terrain::Look;
 
 use crate::camera::{Camera, Frustum};
-use crate::list::{DrawList, Kept, Kind, Lit};
+use crate::list::{DrawList, Kept, Kind, Lit, Place};
 use crate::shadow::Rect;
 use crate::weather::{Light, hash};
 
@@ -34,74 +36,84 @@ pub fn placement(pos: Vec3, yaw: f32) -> Mat4 {
     Mat4::translation(pos.x, pos.y, pos.z) * Mat4::rotation_y(-yaw)
 }
 
-/// What the GPU lights a scenery face from, besides its colour: its normal in the world, and how much
-/// of the sun the ground lets it have.
-type From = (Vec3, f32);
-
-/// An indexed mesh as the GPU lights it (`Kind::Lit`), ready to draw: each face's colour in full sun
-/// and its number for the snow in `col`, its normal and its share of the sun in `nrm`. Made once: no
-/// light or weather changes any of it.
+/// A scenery model as the GPU keeps it, once for all its places (`Kind::LitPlaced`): each face's colour
+/// in full sun and its own share of its number for the snow in `col`, its normal in `nrm`. Made once:
+/// no light, weather or wind changes any of it.
 #[derive(Default)]
 struct Mesh {
     pos: Vec<[f32; 3]>,
     col: Vec<[u8; 4]>,
     nrm: Vec<[u8; 4]>,
     idx: Vec<u16>,
-    /// Where it is kept on the GPU from frame to frame (its vertices and its indices), and which
-    /// positions those are: `changed` whenever they are written.
+    /// Where it is kept on the GPU from frame to frame (its vertices and its indices).
     kept: core::cell::Cell<(Kept, Kept)>,
-    version: u64,
 }
 
 impl Mesh {
-    /// Faces (world space), their colours in full sun and what they are lit from, indexed; `key`
-    /// varies which faces the snow takes first.
-    fn new(tris: &[[Vec3; 3]], albedo: &[[f32; 3]], from: &[From], key: u32) -> Self {
-        let ix = index(tris);
+    /// `m` indexed; `key` varies which faces the snow takes first.
+    fn new(m: &Model, key: u32) -> Self {
+        let ix = index(&m.tris);
         let mut col = vec![[0, 0, 0, 255]; ix.pos.len()];
         let mut nrm = vec![[128, 255, 128, 255]; ix.pos.len()];
         for (f, &s) in ix.slot.iter().enumerate() {
-            let [x, y, z] = ix.pos[s as usize];
-            col[s as usize] = Lit::colour(albedo[f], crate::weather::snow_key(x, y, z, hash(f as u32, key)));
-            nrm[s as usize] = Lit::normal(from[f].0, from[f].1);
+            col[s as usize] = Lit::colour(m.albedo[f], hash(f as u32, key));
+            nrm[s as usize] = Lit::normal(m.normal(f), 1.0);
         }
-        Self { pos: ix.pos, col, nrm, idx: ix.idx, kept: Default::default(), version: 0 }
+        Self { pos: ix.pos, col, nrm, idx: ix.idx, kept: Default::default() }
     }
 
-    /// Its positions were written: they are other vertices to the GPU.
-    fn changed(&mut self) {
-        self.version += 1;
-    }
-
-    fn draw(&self, list: &mut DrawList) {
+    /// At each of `count` kept places from `first`. False if the GPU has no room to keep it.
+    fn draw(&self, list: &mut DrawList, first: u32, count: u32) -> bool {
         let (mut v, mut i) = self.kept.get();
-        list.kept(Kind::Lit, &mut v, self.version, &self.pos, &self.col, Some(&self.nrm), &mut i, &self.idx);
+        let drawn = list.kept_placed(&mut v, &self.pos, &self.col, &self.nrm, &mut i, &self.idx, first, count);
         self.kept.set((v, i));
+        drawn
     }
 
-    fn cast(&self, list: &mut DrawList, rect: &Rect, offset: (f32, f32)) {
+    fn cast(&self, list: &mut DrawList, rect: &Rect, offset: (f32, f32), first: u32, count: u32) -> bool {
         let (mut v, mut i) = self.kept.get();
-        list.cast_kept(&mut v, self.version, &self.pos, &mut i, &self.idx, rect.light, rect.viewport, offset);
+        let cast = list.cast_placed(&mut v, &self.pos, &mut i, &self.idx, first, count, rect.light, rect.viewport, offset);
         self.kept.set((v, i));
+        cast
     }
 }
 
-struct Tree {
-    at: Vec3,
-    near: core::ops::Range<usize>,
-    far: core::ops::Range<usize>,
+/// Some of a cell's places: `count` from `first`, all of one model.
+struct Run {
+    model: usize,
+    first: u32,
+    count: u32,
 }
+
 struct Cell {
-    trees: Vec<Tree>,
-    // Only visible animated cells need a second copy of their original positions.
-    rest: Option<Vec<[f32;3]>>,
-    far_rest: Option<Vec<[f32;3]>>,
+    /// Where its scenery stands, by model (`runs`): what the GPU draws the models at.
+    places: Vec<Place>,
+    runs: Vec<Run>,
+    /// Its trees: each one's root and which of `places` it is.
+    trees: Vec<(Vec3, u32)>,
+    /// How many of them are gone (burnt).
+    gone: u32,
     lo: Vec3,
     hi: Vec3,
-    near: Mesh,
-    far: Mesh,
-    /// Its far mesh's edges, for night vision (`wire`): made when first asked for.
+    /// Where its places are kept on the GPU, and which they are: another `version` when one changed.
+    kept: core::cell::Cell<Kept>,
+    version: u64,
+    /// Its triangles, in the near models and in the far ones.
+    near: usize,
+    far: usize,
+    /// Its far models' edges, for night vision (`wire`): made when first asked for.
     wire: Option<Vec<[[f32; 3]; 2]>>,
+}
+
+impl Cell {
+    /// The first of its places among the GPU's kept ones, put there if they are not (or not as they
+    /// are now). None if there is no room.
+    fn at(&self, list: &mut DrawList) -> Option<u32> {
+        let mut k = self.kept.get();
+        let at = list.keep.places(&mut k, self.version, &self.places);
+        self.kept.set(k);
+        at
+    }
 }
 
 /// One unit to draw this frame.
@@ -140,6 +152,11 @@ pub struct ObjectStats {
 
 pub struct ObjectRenderer {
     cells: Vec<Cell>,
+    /// The scenery's models, near and far, as the GPU keeps them.
+    near: Vec<Mesh>,
+    far: Vec<Mesh>,
+    /// What the GPU moves the trees by this frame (`DrawList::wind`).
+    wind: [[f32; 4]; crate::weather::WIND],
     look: Look,
     /// Scenery further than this is not drawn, metres.
     pub scenery_range: f32,
@@ -162,51 +179,52 @@ pub struct ObjectRenderer {
     pub stats: ObjectStats,
 }
 
-type Faces = (Vec<[Vec3; 3]>, Vec<[f32; 3]>, Vec<From>, Vec<[Vec3; 3]>, Vec<[f32; 3]>, Vec<From>, Vec<Tree>);
-
 impl ObjectRenderer {
-    /// Puts `placed` scenery (`near` and `far` models by index) into cells, each face with what the GPU
-    /// lights it from: `look`'s sun, and the terrain's shadow where it stands.
+    /// Puts `placed` scenery (`near` and `far` models by index) into cells: each cell the places of its
+    /// models, each place with the terrain's shadow where it stands. `look`'s sun lights them.
     pub fn new(near: &[Model], far: &[Model], placed: &[Placed], hf: &Heightfield, look: Look) -> Self {
-        let mut grid: Vec<Option<Faces>> = (0..CELLS * CELLS).map(|_| None).collect();
+        let tree = chopper_world::models::scenery::TREE;
+        let mut grid: Vec<Vec<&Placed>> = (0..CELLS * CELLS).map(|_| Vec::new()).collect();
         for p in placed {
             let (ci, cj) = ((p.pos.x / CELL) as usize, (p.pos.z / CELL) as usize);
-            if ci >= CELLS || cj >= CELLS {
-                continue;
-            }
-            let cell = grid[cj * CELLS + ci].get_or_insert_with(Default::default);
-            if p.model==chopper_world::models::scenery::TREE {
-                cell.6.push(Tree{at:p.pos,
-                    near:cell.0.len()*3..(cell.0.len()+near[p.model].tris.len())*3,
-                    far:cell.3.len()*3..(cell.3.len()+far[p.model].tris.len())*3,
-                });
-            }
-            let to_world = placement(p.pos, p.yaw);
-            let sunlit = hf.sunlit(p.pos.x, p.pos.z);
-            for (m, tris, cols, from) in [(&near[p.model], &mut cell.0, &mut cell.1, &mut cell.2), (&far[p.model], &mut cell.3, &mut cell.4, &mut cell.5)] {
-                for (k, t) in m.tris.iter().enumerate() {
-                    let n = to_world.transform_dir(m.normal(k));
-                    cols.push(m.albedo[k]);
-                    from.push((n, sunlit));
-                    tris.push(t.map(|v| to_world.transform_point(v)));
-                }
+            if ci < CELLS && cj < CELLS {
+                grid[cj * CELLS + ci].push(p);
             }
         }
         let cells = grid
             .into_iter()
-            .flatten()
-            .enumerate()
-            .map(|(k, (nt, nc, nf, ft, fc, ff, trees))| {
+            .filter(|c| !c.is_empty())
+            .map(|mut here| {
+                here.sort_by_key(|p| p.model);
                 let (mut lo, mut hi) = (Vec3::new(f32::MAX, f32::MAX, f32::MAX), Vec3::new(f32::MIN, f32::MIN, f32::MIN));
-                for v in nt.iter().flatten() {
-                    lo = Vec3::new(lo.x.min(v.x), lo.y.min(v.y), lo.z.min(v.z));
-                    hi = Vec3::new(hi.x.max(v.x), hi.y.max(v.y), hi.z.max(v.z));
+                let mut cell = Cell { places: Vec::new(), runs: Vec::new(), trees: Vec::new(), gone: 0, lo, hi, kept: Default::default(), version: 0, near: 0, far: 0, wire: None };
+                for p in here {
+                    let at = Place::new(&placement(p.pos, p.yaw), hf.sunlit(p.pos.x, p.pos.z), p.model == tree);
+                    for v in near[p.model].tris.iter().flatten() {
+                        let [x, y, z] = at.point((*v).into());
+                        lo = Vec3::new(lo.x.min(x), lo.y.min(y), lo.z.min(z));
+                        hi = Vec3::new(hi.x.max(x), hi.y.max(y), hi.z.max(z));
+                    }
+                    let k = cell.places.len() as u32;
+                    if p.model == tree {
+                        cell.trees.push((p.pos, k));
+                    }
+                    match cell.runs.last_mut() {
+                        Some(r) if r.model == p.model => r.count += 1,
+                        _ => cell.runs.push(Run { model: p.model, first: k, count: 1 }),
+                    }
+                    cell.places.push(at);
+                    cell.near += near[p.model].tris.len();
+                    cell.far += far[p.model].tris.len();
                 }
-                Cell { trees, rest:None, far_rest:None, lo, hi, near: Mesh::new(&nt, &nc, &nf, k as u32), far: Mesh::new(&ft, &fc, &ff, k as u32), wire: None }
+                Cell { lo, hi, ..cell }
             })
             .collect();
         Self {
             cells,
+            near: near.iter().enumerate().map(|(k, m)| Mesh::new(m, k as u32)).collect(),
+            far: far.iter().enumerate().map(|(k, m)| Mesh::new(m, k as u32)).collect(),
+            wind: [[0.0; 4]; crate::weather::WIND],
             look,
             scenery_range: 2500.0,
             near_range: 900.0,
@@ -221,12 +239,18 @@ impl ObjectRenderer {
         }
     }
 
-    /// Change tree vertices in-place before the shadow and colour passes.
-    /// Frame positions always derive from bind pose, including after a camera cut.
+    /// What the trees move by this frame, for the GPU to bend them by (`placed.glsl`, which does what
+    /// `Environment::bend` says), and which of them are burnt: those are gone, from the picture and from
+    /// the shadows. No vertex is touched: a tree that burns or grows back is one place put again.
     pub(crate) fn vegetation(&mut self, eye: Vec3, env: &crate::environment::Environment, time: f32) {
-        let radius = env.detail.wind_range;
+        let wind = env.wind * env.flutter;
+        self.wind[0] = [wind.x, wind.y, wind.z, time];
+        self.wind[1] = [eye.x, eye.y, eye.z, env.detail.wind_range];
+        for (to, ring) in self.wind[2..].iter_mut().zip(&env.wake.rings) {
+            *to = [ring.at.x, ring.at.z, ring.radius, if env.managed { ring.power } else { 0.0 }];
+        }
         for cell in &mut self.cells {
-            if cell.trees.is_empty() {
+            if cell.trees.is_empty() || (env.scars.is_empty() && cell.gone == 0) {
                 continue;
             }
             let d = eye
@@ -235,58 +259,15 @@ impl ObjectRenderer {
                     eye.y.clamp(cell.lo.y, cell.hi.y),
                     eye.z.clamp(cell.lo.z, cell.hi.z),
                 );
-            let d2 = d.dot(d);
-            let animate = d2 < radius * radius;
-            let burnt = !env.scars.is_empty()
-                && d2 < self.scenery_range * self.scenery_range
-                && cell.trees.iter().any(|tree| env.burnt(tree.at));
-            if !animate && !burnt && let Some(rest) = cell.rest.take() {
-                cell.near.pos = rest;
-                cell.near.changed();
-            }
-            if !burnt && let Some(rest) = cell.far_rest.take() {
-                cell.far.pos = rest;
-                cell.far.changed();
-                cell.wire = None;
-            }
-            if !animate && !burnt {
-                continue;
-            }
-            let rest = cell.rest.get_or_insert_with(|| cell.near.pos.clone());
-            // A whole 256 m cell can touch the fringe of the animated area.
-            // Reset it in one contiguous copy and only deform the nearby trees.
-            cell.near.pos.copy_from_slice(rest);
-            cell.near.changed();
-            for tree in &cell.trees {
-                let root = tree.at;
-                let charred = burnt && env.burnt(root);
-                let delta = root - eye;
-                if !charred && delta.dot(delta) >= radius * radius {
-                    continue;
-                }
-                let bend = env.bend(root, time, 0.56 * ((radius - delta.length()) / 90.).clamp(0., 1.));
-                let displace = |rest: [f32; 3]| {
-                    let [x, y, z] = rest;
-                    let height = (y - root.y).max(0.);
-                    if charred {
-                        // Burnt trees disappear from both colour and shadow geometry.
-                        [root.x, root.y, root.z]
-                    } else {
-                        <[f32; 3]>::from(Vec3::new(x, y, z) + bend * (height * height * 0.085))
-                    }
-                };
-                for &j in &cell.near.idx[tree.near.clone()] {
-                    cell.near.pos[j as usize] = displace(rest[j as usize]);
-                }
-                if charred {
-                    let far = cell.far_rest.get_or_insert_with(|| cell.far.pos.clone());
-                    for &j in &cell.far.idx[tree.far.clone()] {
-                        cell.far.pos[j as usize] = displace(far[j as usize]);
-                    }
-                    cell.far.changed();
-                    if cell.wire.is_some() {
-                        cell.wire = None;
-                    }
+            let seen = !env.scars.is_empty() && d.dot(d) < self.scenery_range * self.scenery_range;
+            for &(root, k) in &cell.trees {
+                let place = &mut cell.places[k as usize];
+                let gone = seen && env.burnt(root);
+                if place.is_gone() != gone {
+                    place.gone(gone);
+                    cell.gone = if gone { cell.gone + 1 } else { cell.gone - 1 };
+                    cell.version += 1;
+                    cell.wire = None;
                 }
             }
         }
@@ -304,7 +285,7 @@ impl ObjectRenderer {
 
     /// Triangles of scenery in all (near versions).
     pub fn scenery_triangles(&self) -> usize {
-        self.cells.iter().map(|c| c.near.idx.len() / 3).sum()
+        self.cells.iter().map(|c| c.near).sum()
     }
 
     fn indexed(&mut self, m: &Model) -> &Indexed {
@@ -357,8 +338,12 @@ impl ObjectRenderer {
         };
         for cell in &self.cells {
             if rect.covers(cell.lo, cell.hi) && close(cell.lo, cell.hi) {
-                cell.near.cast(list, rect, offset);
-                drew = true;
+                let Some(at) = cell.at(list) else {
+                    continue;
+                };
+                for run in &cell.runs {
+                    drew |= self.near[run.model].cast(list, rect, offset, at + run.first, run.count);
+                }
             }
         }
         for u in units {
@@ -384,6 +369,7 @@ impl ObjectRenderer {
     /// most: the rest come in the frames after).
     pub fn wire(&mut self, eye: Vec3, range: f32, frustum: &Frustum, f: &mut dyn FnMut(&[[[f32; 3]; 2]], u32)) {
         let mut made = 0;
+        let far = &self.far;
         for (k, cell) in self.cells.iter_mut().enumerate() {
             let near = Vec3::new(eye.x.clamp(cell.lo.x, cell.hi.x), eye.y.clamp(cell.lo.y, cell.hi.y), eye.z.clamp(cell.lo.z, cell.hi.z));
             if (near - eye).length() > range || !frustum.sees(cell.lo, cell.hi) {
@@ -394,8 +380,15 @@ impl ObjectRenderer {
                     continue;
                 }
                 made += 1;
-                let m = &cell.far;
-                cell.wire = Some(crate::wire::edges_of(m.idx.chunks_exact(3).map(|t| [m.pos[t[0] as usize], m.pos[t[1] as usize], m.pos[t[2] as usize]])));
+                // (Its far models where they stand, less the trees that are gone.)
+                let tris = cell.runs.iter().flat_map(|run| {
+                    let m = &far[run.model];
+                    cell.places[run.first as usize..(run.first + run.count) as usize]
+                        .iter()
+                        .filter(|at| !at.is_gone())
+                        .flat_map(move |at| m.idx.chunks_exact(3).map(move |t| [at.point(m.pos[t[0] as usize]), at.point(m.pos[t[1] as usize]), at.point(m.pos[t[2] as usize])]))
+                });
+                cell.wire = Some(crate::wire::edges_of(tris));
             }
             f(cell.wire.as_deref().unwrap_or(&[]), k as u32);
         }
@@ -409,21 +402,25 @@ impl ObjectRenderer {
             (c - camera.eye).length() - (hi - lo).length() * 0.5
         };
         list.to_eye(view);
-        // (The scenery is in the world's space, each face with its own share of the sun.)
+        // (The scenery's places are in the world's space, each with its own share of the sun.)
         list.lit(self.lit(&Mat4::IDENTITY, 1.0, true));
+        list.wind = self.wind;
         let (scenery_range, near_range) = (self.scenery_range, self.near_range);
         for cell in self.cells.iter() {
             let d = distance(cell.lo, cell.hi);
             if d < scenery_range && frustum.sees(cell.lo, cell.hi) {
-                let mesh = if d < near_range { &cell.near } else { &cell.far };
-                // Preserve space for units, nearby island life and effects in the fixed Zeus list.
-                if d >= near_range && !list.room(mesh.pos.len() + 80_000, mesh.idx.len() + 100_000) {
+                let (meshes, triangles) = if d < near_range { (&self.near, cell.near) } else { (&self.far, cell.far) };
+                let Some(at) = cell.at(list) else {
                     list.limited = true;
                     continue;
+                };
+                for run in &cell.runs {
+                    if !meshes[run.model].draw(list, at + run.first, run.count) {
+                        list.limited = true;
+                    }
                 }
-                mesh.draw(list);
                 stats.cells += 1;
-                stats.triangles += mesh.idx.len() / 3;
+                stats.triangles += triangles;
             }
         }
         for u in units {

@@ -10,6 +10,9 @@ layout(set = 0, binding = 1, std140) uniform World {
     vec4 albedo[15]; // each class's colour in full sun
     vec4 shaded[15]; // each class's colour in shadow, as baked
     vec4 traits[15]; // each class's: snow it holds, how late it goes white, puddles it holds, its kind
+    vec4 wind;       // the wind, times how much plants flutter in it; a: the time, seconds
+    vec4 sway;       // the eye; a: how far from it plants are seen to move, metres
+    vec4 wake[9];    // each ring of rotor wash: its centre's x and z, its radius, its power (0: none)
 } world;
 
 // How much of a face is under snow (Light::cover).

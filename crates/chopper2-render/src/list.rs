@@ -44,6 +44,11 @@ pub enum Kind {
     Lit,
     /// As `Lit`, receiving the sun's shadow map as `Receiver` does.
     LitReceiver,
+    /// As `Lit`, drawn as `Decal` is (a road lying on the ground).
+    LitDecal,
+    /// As `Lit`, the mesh drawn at each of the draw's places (`Draw::places`, `Place`): the GPU puts it
+    /// there, lights it by the place's share of the sun, and bends it in the wind (`DrawList::wind`).
+    LitPlaced,
     /// Lines, not faces (night vision's, `wire`): pairs of points, depth tested less-or-equal and not
     /// written.
     Wire,
@@ -82,13 +87,15 @@ impl Lit {
 
     /// A face's colour in full sun and its number for the snow, as `Kind::Lit`'s colour stream has them.
     pub fn colour(albedo: [f32; 3], key: f32) -> [u8; 4] {
-        let byte = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
+        // (A cast: it holds at 0 and 255, and no rounding function is called for every face.)
+        let byte = |v: f32| (v * 255.0 + 0.5) as u8;
         [byte(albedo[0]), byte(albedo[1]), byte(albedo[2]), byte(key)]
     }
 
     /// A face's normal and how much of the sun it is let have, as `Kind::Lit`'s second stream has them.
     pub fn normal(n: Vec3, sunlit: f32) -> [u8; 4] {
-        let byte = |v: f32| (v * 255.0).round().clamp(0.0, 255.0) as u8;
+        // (A cast: it holds at 0 and 255, and no rounding function is called for every face.)
+        let byte = |v: f32| (v * 255.0 + 0.5) as u8;
         [byte(n.x * 0.5 + 0.5), byte(n.y * 0.5 + 0.5), byte(n.z * 0.5 + 0.5), byte(sunlit)]
     }
 }
@@ -106,6 +113,46 @@ pub struct Receive {
     /// `to_atlas` and `window`; a window of zeros for none.
     pub far_atlas: [[f32; 4]; 3],
     pub far_window: [f32; 4],
+}
+
+/// One place of a mesh that is kept once and drawn at many (scenery): an instance to the GPU
+/// (`placed.glsl`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Place {
+    /// The mesh's origin, in the draw's space.
+    pub at: [f32; 3],
+    /// The mesh's x axis there (its x and z), and its z axis: it is turned about the vertical only.
+    pub turn: [f32; 4],
+    /// Its share of the sun, its number for the snow (`Place::key`), 255 if it bends in the wind, 255
+    /// if it is gone.
+    pub par: [u8; 4],
+}
+
+impl Place {
+    /// A mesh placed by `to_world` (a move and a turn about the vertical), let have `sunlit` of the sun.
+    pub fn new(to_world: &Mat4, sunlit: f32, bends: bool) -> Self {
+        let at = to_world.transform_point(Vec3::default());
+        let (x, z) = (to_world.transform_dir(Vec3::new(1.0, 0.0, 0.0)), to_world.transform_dir(Vec3::new(0.0, 0.0, 1.0)));
+        let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+        // (Its number for the snow less each face's own share: `weather::snow_key`'s, where it stands.)
+        let key = crate::weather::snow_key(at.x, at.y, at.z, 0.0);
+        Place { at: at.into(), turn: [x.x, x.z, z.x, z.z], par: [byte(sunlit), byte(key), if bends { 255 } else { 0 }, 0] }
+    }
+
+    /// Gone or not (a burnt tree is no longer drawn or cast).
+    pub fn gone(&mut self, gone: bool) {
+        self.par[3] = if gone { 255 } else { 0 };
+    }
+
+    pub fn is_gone(&self) -> bool {
+        self.par[3] != 0
+    }
+
+    /// A point of the mesh's, there.
+    pub fn point(&self, p: [f32; 3]) -> [f32; 3] {
+        [self.at[0] + p[0] * self.turn[0] + p[2] * self.turn[2], self.at[1] + p[1], self.at[2] + p[0] * self.turn[1] + p[2] * self.turn[3]]
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -134,6 +181,8 @@ pub struct Draw {
     pub receive: Receive,
     /// What a `Kind::Lit` draw is lit by.
     pub lit: Lit,
+    /// A `Kind::LitPlaced` draw's places: the first of them in the kept places, and how many.
+    pub places: (u32, u32),
 }
 
 /// A caster: triangles drawn into a rect of the atlas, depth only, both sides.
@@ -146,6 +195,8 @@ pub struct Cast {
     pub viewport: [i32; 4],
     /// Polygon offset: slope factor and units.
     pub offset: (f32, f32),
+    /// As `Draw::places`: the caster at each of so many places (none: at one, by `to_light` alone).
+    pub places: (u32, u32),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -170,7 +221,7 @@ pub struct Kept {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {
-    /// 0 positions, 1 colours, 2 colours in shadow, 3 indices.
+    /// 0 positions, 1 colours, 2 colours in shadow, 3 indices, 4 places.
     pub stream: u32,
     pub first: u32,
     pub count: u32,
@@ -270,10 +321,13 @@ pub struct Keep {
     pub col: Vec<[u8; 4]>,
     pub shade: Vec<[u8; 4]>,
     pub idx: Vec<u16>,
+    /// The places of meshes drawn at many: an array of its own on the GPU.
+    pub places: Vec<Place>,
     /// What was written since the backend last took them (it clears this when it has).
     pub spans: Vec<Span>,
     vertices: Pool,
     indices: Pool,
+    placed: Pool,
     frame: u32,
     /// Off: everything is copied each frame, as if nothing could be kept.
     pub on: bool,
@@ -286,9 +340,11 @@ impl Default for Keep {
             col: Vec::new(),
             shade: Vec::new(),
             idx: Vec::new(),
+            places: Vec::new(),
             spans: Vec::new(),
             vertices: Pool::new(Self::VERTICES as u32),
             indices: Pool::new(Self::INDICES as u32),
+            placed: Pool::new(Self::PLACES as u32),
             frame: 2,
             on: true,
         }
@@ -299,6 +355,8 @@ impl Keep {
     /// Room for kept vertices and indices, after a frame's own in the GPU's arrays.
     pub const VERTICES: usize = 600_000;
     pub const INDICES: usize = 1_500_000;
+    /// Room for places.
+    pub const PLACES: usize = 65_536;
     /// Where the kept vertices and indices begin in the GPU's arrays.
     pub const VERTEX_BASE: u32 = DrawList::VERTICES as u32;
     pub const INDEX_BASE: u32 = DrawList::INDICES as u32;
@@ -365,6 +423,42 @@ impl Keep {
         Some(at)
     }
 
+    /// `from` in a slot of `k`'s among the kept places, put there again when `stamp` is another than it
+    /// was: where, the first of them. None if there is no room.
+    pub fn places(&mut self, k: &mut Kept, stamp: u64, from: &[Place]) -> Option<u32> {
+        let n = from.len() as u32;
+        if n == 0 || !self.on {
+            return None;
+        }
+        let i = match self.placed.live(k) {
+            Some(i) if self.placed.slots[i].len == n && k.stamp == stamp => i,
+            held => {
+                let i = match held {
+                    Some(i) if self.placed.slots[i].len == n => i,
+                    _ => {
+                        if let Some(i) = held {
+                            self.placed.release(i);
+                        }
+                        *k = Kept::default();
+                        self.placed.take(n, self.frame)?
+                    }
+                };
+                let s = &self.placed.slots[i];
+                *k = Kept { slot: i as u32, generation: s.generation, stamp };
+                let at = s.at as usize;
+                if self.places.len() < at + from.len() {
+                    self.places.resize(at + from.len(), Place::default());
+                }
+                self.places[at..at + from.len()].copy_from_slice(from);
+                self.span(4, at as u32, n);
+                i
+            }
+        };
+        let s = &mut self.placed.slots[i];
+        s.used = self.frame;
+        Some(s.at)
+    }
+
     /// `idx`'s whole faces in a slot of `k`'s, turned as the adapter wants them (`turn`): where, an
     /// index of the kept array, and how many. None if there is no room.
     fn indices(&mut self, k: &mut Kept, stamp: u64, idx: &[u16], turn: bool) -> Option<(u32, u32)> {
@@ -424,6 +518,9 @@ pub struct DrawList {
     pub letters: Vec<crate::letters::Vertex>,
     /// The light the GPU lights `Kind::Ground` by (`weather::world`); empty where no ground is drawn.
     pub world: Vec<[f32; 4]>,
+    /// What the GPU moves plants by (`placed.glsl`; `world`'s last rows): the wind times how much they
+    /// flutter and the time, the eye and how far from it they move, the rings of rotor wash.
+    pub wind: [[f32; 4]; crate::weather::WIND],
     /// Flight symbols in pixels, with Y up from the bottom.
     pub line_pos: Vec<[f32; 2]>,
     pub line_col: Vec<[u8; 4]>,
@@ -465,6 +562,7 @@ impl Default for DrawList {
         DrawList {
             last_provoking_vertex: false,
             world: Vec::new(),
+            wind: [[0.0; 4]; crate::weather::WIND],
             limited: false,
             pos: Vec::new(),
             col: Vec::new(),
@@ -558,7 +656,7 @@ impl DrawList {
 
     fn push(&mut self, kind: Kind, range: Range) {
         let s = self.state;
-        self.draws.push(Draw { kind, range, to_eye: s.to_eye, projection: s.projection, depth: s.depth, fog: s.fog, mark: s.mark, receive: s.receive, lit: s.lit });
+        self.draws.push(Draw { kind, range, to_eye: s.to_eye, projection: s.projection, depth: s.depth, fog: s.fog, mark: s.mark, receive: s.receive, lit: s.lit, places: (0, 0) });
     }
 
     /// Keep the winding and put the colour on the adapter's provoking vertex.
@@ -673,14 +771,69 @@ impl DrawList {
             None => self.copy_indexed(pos, None, None, idx),
         };
         if let Some(range) = range {
-            self.casts.push(Cast { range, to_light, viewport, offset });
+            self.casts.push(Cast { range, to_light, viewport, offset, places: (0, 0) });
+        }
+    }
+
+    /// A lit mesh kept as `kept` keeps it (`col` and `nrm` as `Kind::Lit` has them), drawn at each of
+    /// `count` of the kept places from `first` (`Keep::places`). False if it could not be kept: it is
+    /// not drawn then.
+    #[allow(clippy::too_many_arguments)]
+    pub fn kept_placed(&mut self, v: &mut Kept, pos: &[[f32; 3]], col: &[[u8; 4]], nrm: &[[u8; 4]], i: &mut Kept, idx: &[u16], first: u32, count: u32) -> bool {
+        let Some(range) = self.keep_indexed(v, 0, pos, Some(col), Some(nrm), i, idx) else {
+            return false;
+        };
+        self.push(Kind::LitPlaced, range);
+        if let Some(d) = self.draws.last_mut() {
+            d.places = (first, count);
+        }
+        true
+    }
+
+    /// As `cast_kept`, the caster at each of `count` of the kept places from `first`; `to_light` is the
+    /// places' space to the light's.
+    #[allow(clippy::too_many_arguments)]
+    pub fn cast_placed(&mut self, v: &mut Kept, pos: &[[f32; 3]], i: &mut Kept, idx: &[u16], first: u32, count: u32, to_light: Mat4, viewport: [i32; 4], offset: (f32, f32)) -> bool {
+        let Some(range) = self.keep_indexed(v, 0, pos, None, None, i, idx) else {
+            return false;
+        };
+        self.casts.push(Cast { range, to_light, viewport, offset, places: (first, count) });
+        true
+    }
+
+    /// Plain triangles kept as `kept_plain` keeps them, not drawn: where they are, a vertex of the GPU's
+    /// arrays, for `run` and `cast_run` to draw many that lie together in one draw. None if there is
+    /// no room to keep them.
+    pub fn hold(&mut self, v: &mut Kept, stamp: u64, pos: &[[f32; 3]], col: Option<&[[u8; 4]]>, shade: Option<&[[u8; 4]]>) -> Option<u32> {
+        self.keep.vertices(v, stamp, pos, col, shade).map(|at| Keep::VERTEX_BASE + at)
+    }
+
+    /// `count` kept vertices from `first` (`hold`'s), three a triangle, as one draw.
+    pub fn run(&mut self, kind: Kind, first: u32, count: u32) {
+        self.push(kind, Range::Plain { first, count });
+    }
+
+    /// As `run`, cast.
+    pub fn cast_run(&mut self, first: u32, count: u32, to_light: Mat4, viewport: [i32; 4], offset: (f32, f32)) {
+        self.casts.push(Cast { range: Range::Plain { first, count }, to_light, viewport, offset, places: (0, 0) });
+    }
+
+    /// As `cast_kept`, plain triangles kept as `kept_plain` keeps them (the same `v` and `stamp`).
+    pub fn cast_kept_plain(&mut self, v: &mut Kept, stamp: u64, pos: &[[f32; 3]], to_light: Mat4, viewport: [i32; 4], offset: (f32, f32)) {
+        if let Some(at) = self.keep.vertices(v, stamp, pos, None, None) {
+            self.casts.push(Cast { range: Range::Plain { first: Keep::VERTEX_BASE + at, count: pos.len() as u32 }, to_light, viewport, offset, places: (0, 0) });
+        } else if self.fits(pos.len(), 0) {
+            let first = self.pos.len() as u32;
+            self.pos.extend_from_slice(pos);
+            self.fill(None, None);
+            self.casts.push(Cast { range: Range::Plain { first, count: pos.len() as u32 }, to_light, viewport, offset, places: (0, 0) });
         }
     }
 
     /// A caster: `pos` by `idx` into the atlas's rect `viewport`, by `to_light`.
     pub fn cast(&mut self, pos: &[[f32; 3]], idx: &[u16], to_light: Mat4, viewport: [i32; 4], offset: (f32, f32)) {
         if let Some(range) = self.copy_indexed(pos, None, None, idx) {
-            self.casts.push(Cast { range, to_light, viewport, offset });
+            self.casts.push(Cast { range, to_light, viewport, offset, places: (0, 0) });
         }
     }
 
@@ -690,7 +843,7 @@ impl DrawList {
             .iter()
             .filter(|d| d.kind != Kind::Wire)
             .map(|d| match d.range {
-                Range::Indexed { count, .. } | Range::Plain { count, .. } => count as usize / 3,
+                Range::Indexed { count, .. } | Range::Plain { count, .. } => count as usize / 3 * d.places.1.max(1) as usize,
             })
             .sum()
     }
@@ -825,5 +978,42 @@ mod tests {
         assert_eq!(l.shade[6], [2; 4]);
         assert_eq!(l.shade[9], [3; 4]);
         assert_eq!((l.draws.len(), l.casts.len()), (3, 1));
+    }
+
+    /// A place puts a mesh's points where its placement does, and is one instance's 32 bytes.
+    #[test]
+    fn a_place_puts_points_where_the_placement_does() {
+        assert_eq!(core::mem::size_of::<Place>(), 32);
+        let to_world = crate::objects::placement(Vec3::new(120.0, 30.0, -45.0), 0.7);
+        let place = Place::new(&to_world, 0.5, true);
+        for p in [[1.0, 2.0, 3.0], [-4.0, 0.0, 0.5], [0.0, 9.0, -2.0]] {
+            let want: [f32; 3] = to_world.transform_point(p.into()).into();
+            let got = place.point(p);
+            assert!(want.iter().zip(got).all(|(a, b)| (a - b).abs() < 1e-4), "{want:?} {got:?}");
+        }
+        assert_eq!((place.par[0], place.par[2], place.is_gone()), (128, 255, false));
+    }
+
+    /// Places are put on the GPU once, again only when they are said to be others, and a mesh drawn
+    /// at them is one draw however many they are.
+    #[test]
+    fn kept_places_are_sent_once_and_drawn_in_one_draw() {
+        let mut l = DrawList::default();
+        let places = [Place::default(); 5];
+        let (mut k, mut v, mut i) = (Kept::default(), Kept::default(), Kept::default());
+        let pos = [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+        let (col, nrm) = ([[9, 9, 9, 255]; 3], [[128, 255, 128, 255]; 3]);
+        for (frame, stamp) in [0, 0, 1].into_iter().enumerate() {
+            l.clear();
+            l.keep.spans.clear();
+            let at = l.keep.places(&mut k, stamp, &places).unwrap();
+            assert!(l.kept_placed(&mut v, &pos, &col, &nrm, &mut i, &[0, 1, 2], at + 1, 3));
+            let sent = l.keep.spans.iter().filter(|s| s.stream == 4).map(|s| s.count).sum::<u32>();
+            assert_eq!(sent, if frame == 1 { 0 } else { 5 }, "frame {frame}");
+            assert_eq!((l.draws.len(), l.draws[0].kind, l.draws[0].places, l.triangles()), (1, Kind::LitPlaced, (at + 1, 3), 3));
+            assert!(l.pos.is_empty() && l.idx.is_empty());
+        }
+        assert!(l.cast_placed(&mut v, &pos, &mut i, &[0, 1, 2], 0, 5, Mat4::IDENTITY, [0, 0, 8, 8], (1.0, 1.0)));
+        assert_eq!(l.casts[0].places, (0, 5));
     }
 }

@@ -59,7 +59,7 @@ For simulated stereo, Zeus 2 uses its HRTF panners to place two virtual speakers
 
 The radio builds sentences from **1,142 English clips** in 48 kHz mono Opus. See the [speech index](assets/voice/index.txt) for the transcripts. The build checks the index against both the game's vocabulary and the files on disk.
 
-Incoming calls open with a soft click. The receiver limits speech to the 300–3,000 Hz voice band, keeps a faint hiss between words and closes with a short burst of static. Rotor status and cargo reports come through the onboard intercom without these effects. With radio speech off, incoming calls still make a quiet squelch and onboard reports are silent. The HUD shows both kinds of messages.
+Incoming calls open with a soft click. Speech is heard as it was recorded. The receiver keeps a faint hiss between words and closes with a short burst of static. Rotor status and cargo reports come through the onboard intercom without these effects. With radio speech off, incoming calls still make a quiet squelch and onboard reports are silent. The HUD shows both kinds of messages.
 
 Rank 2 mixes the sound when at least three ranks are available. Otherwise rank 0 handles it. Zeus 2 decodes the music and radio asynchronously on a native thread that the OS schedules independently. Web Audio schedules the clips and lowers the music and effects during speech. The mixer synthesizes the rotor, turbine, weather, island sounds and SID effects as you fly.
 

@@ -1,5 +1,5 @@
-/* Included in host.c on the mixer rank. Speech and receiver noise meet
- * at the headset's low-pass filter. Only speech drives the compressor. */
+/* Included in host.c on the mixer rank. Speech is heard as it was recorded.
+ * Only the receiver's click, hiss and closing static pass its filters. */
 #include <math.h>
 
 static WAAudioNode voices, radio_in, noise_in;
@@ -31,28 +31,12 @@ static void init_radio(void)
     waAudioNodeConnect(voices, waBaseAudioContextGetDestination(context), 0, 0);
 
     /* Web Audio uses dB for the high/low-pass Q and linear Q for band-pass. */
-    radio_in = radio_filter(WABiquadFilterType_Highpass, 300, -3);
+    radio_in = waBaseAudioContextCreateGain(context);
     noise_in = radio_filter(WABiquadFilterType_Bandpass, 2200, 1);
     WAAudioNode low = radio_filter(WABiquadFilterType_Lowpass, 3000, -3);
-    WAAudioNode compressor = waBaseAudioContextCreateDynamicsCompressor(context);
-    waAudioParamSetValue(waDynamicsCompressorNodeGetThreshold(compressor), -20);
-    waAudioParamSetValue(waDynamicsCompressorNodeGetKnee(compressor), 8);
-    waAudioParamSetValue(waDynamicsCompressorNodeGetRatio(compressor), 4);
-    waAudioParamSetValue(waDynamicsCompressorNodeGetAttack(compressor), 0.004f);
-    waAudioParamSetValue(waDynamicsCompressorNodeGetRelease(compressor), 0.12f);
-    WAAudioNode saturate = waBaseAudioContextCreateWaveShaper(context);
-    float curve[257];
-    for (int i = 0; i <= 256; i++)
-        curve[i] = 0.60f * tanhf(1.45f * (i - 128) / 128);
-    waWaveShaperNodeSetCurve(saturate, curve, 257);
-
-    waAudioNodeConnect(radio_in, compressor, 0, 0);
-    waAudioNodeConnect(compressor, saturate, 0, 0);
-    waAudioNodeConnect(saturate, low, 0, 0);
+    waAudioNodeConnect(radio_in, voices, 0, 0);
     waAudioNodeConnect(noise_in, low, 0, 0);
     waAudioNodeConnect(low, voices, 0, 0);
-    waRelease(compressor);
-    waRelease(saturate);
     waRelease(low);
 
     /* A different starting point for every call, even on Repeat. */

@@ -373,16 +373,14 @@ static void schedule_speech(const Speech *line)
     static bool heard;
     if (!heard) puts("Chopper 2: radio clips decoded");
     heard = true;
-    /* Fit the click and hiss inside the existing scheduling lead. The
-     * compressor looks ahead three 128-frame quanta at 48 kHz. */
+    /* Fit the click and hiss inside the existing scheduling lead. */
     const double lead = line->onboard ? 0 : 0.080;
-    const double delay = line->onboard ? 0 : 0.008;
     const double start = fmax(radio_free, waBaseAudioContextGetCurrentTime(context) + 0.4 - lead);
     const WAAudioParam under = waGainNodeGetGain(bed);
     /* Cancel a pending release if the next call follows immediately. */
     waAudioParamCancelScheduledValues(under, start - 0.05);
     waAudioParamSetTargetAtTime(under, 0.6f, start - 0.05, 0.02);
-    double at = start + lead - delay;
+    double at = start + lead;
     for (unsigned i = 0; i < line->count; i++) {
         if (i) at += 0.03;
         const WAAudioNode node = waBaseAudioContextCreateBufferSource(context);
@@ -392,7 +390,7 @@ static void schedule_speech(const Speech *line)
         at += waAudioBufferGetDuration(line->clips[i]);
         waRelease(node);
     }
-    const double end = line->onboard ? at : receiver_noise(start, at + delay + 0.070, false);
+    const double end = line->onboard ? at : receiver_noise(start, at + 0.070, false);
     waAudioParamSetTargetAtTime(under, 1, end, 0.02);
     radio_free = end + 0.03;
 }

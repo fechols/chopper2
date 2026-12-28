@@ -86,11 +86,22 @@ struct Gpu {
 }
 impl Gpu {
     fn new(renderer: Renderer) -> Self {
+        use chopper2_render::quality::{Detail, FrameBudget};
+        let budget = FrameBudget::default().with_render_height(crate::frame::render_height());
+        let budget = match option_env!("CHOPPER_FIXED_QUALITY") {
+            Some("standard") => budget.with_fixed_detail(Detail::Standard),
+            Some("reduced") => budget.with_fixed_detail(Detail::Reduced),
+            None | Some("") => budget,
+            _ => panic!("invalid CHOPPER_FIXED_QUALITY"),
+        };
+        if let Some(mode) = option_env!("CHOPPER_FIXED_QUALITY").filter(|s| !s.is_empty()) {
+            crate::println!("fixed quality {} height {} {:?}", mode, budget.render_height(), budget.scaler());
+        }
         Self {
             renderer,
             screen: Screen::new(Setup::default().atlas),
             list: DrawList::default(),
-            budget: chopper2_render::quality::FrameBudget::default().with_render_height(crate::frame::render_height()),
+            budget,
         }
     }
     fn draw(&mut self, world: &World, view: Flight, life: Option<&Snapshot>) {

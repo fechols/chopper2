@@ -334,6 +334,9 @@ impl Screen {
 
     pub fn show_play(&mut self, list: &mut DrawList, start: u64, budget: &mut chopper2_render::quality::FrameBudget, paused: bool) {
         let tier = budget.quality().tier;
+        if option_env!("CHOPPER_FIXED_QUALITY").is_some() && list.limited {
+            crate::println!("benchmark geometry limit at frame {}", self.frames);
+        }
         let timed = !paused && option_env!("CHOPPER_GPU_TIMING") != Some("0");
         let (now, waits) = self.show(list, if timed { budget.gpu_tag() } else { 0 }, budget.render_height(), budget.scaler());
         let (mut tag, mut ns) = (0, 0);

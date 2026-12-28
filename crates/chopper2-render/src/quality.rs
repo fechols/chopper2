@@ -145,6 +145,7 @@ pub struct Window {
 /// Only active CPU work and completed GPU queries measure the reserve.
 pub struct FrameBudget {
     rate: FrameRate,
+    fixed: Option<Detail>,
     tier: Detail,
     from: Quality,
     transition_us: u64,
@@ -184,6 +185,7 @@ impl FrameBudget {
         };
         Self {
             rate,
+            fixed: None,
             tier,
             from: tier.profile(),
             transition_us: 0,
@@ -208,6 +210,15 @@ impl FrameBudget {
         }
     }
 
+    /// Benchmark a repeatable scene. Keep collecting the same timing windows
+    /// and GPU queries, but never change the workload in response to them.
+    pub fn with_fixed_detail(mut self, tier: Detail) -> Self {
+        self.fixed = Some(tier);
+        self.tier = tier;
+        self.from = tier.profile();
+        self
+    }
+
     pub fn quality(&self) -> Quality {
         let to = self.tier.profile();
         if self.transition_us >= 500_000 || self.from.tier == self.tier {
@@ -226,7 +237,8 @@ impl FrameBudget {
     }
 
     pub fn render_height(&self) -> u32 {
-        if self.compact { 540 }
+        if self.fixed.is_some() { self.full_height }
+        else if self.compact { 540 }
         else if self.rate == FrameRate::Thirty { self.full_height.min(900) }
         else { self.full_height }
     }
@@ -234,6 +246,7 @@ impl FrameBudget {
     pub fn scaler(&self) -> Scaler {
         match (self.rate, self.render_height()) {
             (_, 0 | 1080..) => Scaler::Direct,
+            _ if self.fixed.is_some() => Scaler::Bicubic,
             (FrameRate::Thirty, _) => Scaler::Fsr1,
             _ if self.skip_bicubic => Scaler::Direct,
             _ => Scaler::Bicubic,
@@ -256,7 +269,10 @@ impl FrameBudget {
     }
 
     pub fn begin(&mut self, rate: FrameRate, paused: bool) -> Quality {
-        if rate != self.rate {
+        if rate != self.rate && self.fixed.is_some() {
+            self.rate = rate;
+            self.reset();
+        } else if rate != self.rate {
             *self = Self {
                 generation: self.generation + 1,
                 gpu_available: self.gpu_available,
@@ -330,7 +346,7 @@ impl FrameBudget {
     /// Called once per new picture. The first one after a reset establishes the clock.
     pub fn presented(&mut self, now: u64, active_us: u64, limited: bool) -> Option<Window> {
         let Some(last) = self.last.replace(now) else {
-            if limited {
+            if limited && self.fixed.is_none() {
                 self.reduce(true);
             }
             return None;
@@ -368,6 +384,12 @@ impl FrameBudget {
         let elapsed = self.elapsed;
         self.elapsed = 0;
         self.frames = 0;
+        if self.fixed.is_some() {
+            return Some(Window {
+                cpu_us, gpu_us, cpu_samples, gpu_samples, lost,
+                decision: if limited { Decision::Geometry } else { Decision::Hold },
+            });
+        }
         let missed = lost >= 2 || (lost > 0 && self.missed);
         // Scenery comes down first. Never resize for one late present or
         // a partial geometry window. A single bad interval cannot sustain it.
@@ -428,6 +450,32 @@ impl FrameBudget {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fixed_detail_measures_pressure_without_changing_the_scene() {
+        for tier in [Standard, Reduced] {
+            let mut b = FrameBudget::default().with_render_height(720).with_fixed_detail(tier);
+            b.use_frame_intervals(true);
+            b.set_gpu_available(true);
+            for rate in [FrameRate::Sixty, FrameRate::Thirty, FrameRate::Sixty] {
+                b.begin(rate, true);
+                b.begin(rate, false);
+                b.presented(0, 0, true);
+                let report = b.presented(40_000, 25_000, true).unwrap();
+                assert_eq!(report.decision, Decision::Geometry);
+                for cost in [35_000, 1_000] {
+                    for _ in 0..25 {
+                        let w = window(&mut b, cost, Some(cost));
+                        assert_eq!(w.decision, Decision::Hold);
+                        assert!(w.cpu_samples > 0 && w.gpu_samples > 0);
+                        assert_eq!(b.quality().tier, tier);
+                        assert_eq!(b.render_height(), 720);
+                        assert_eq!(b.scaler(), Scaler::Bicubic);
+                    }
+                }
+            }
+        }
+    }
 
     fn run(b: &mut FrameBudget, dt: u64, work: u64, count: u32) {
         let mut now = b.last.unwrap_or(0);

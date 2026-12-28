@@ -8,6 +8,11 @@ cd "$(dirname "$0")/.."
 : "${PYTHON:=python3}"
 # The Rust code uses option_env! to compile diagnostics only for test carts.
 if [ -z "${CHOPPER_SCENARIO:-}" ]; then unset CHOPPER_SCENARIO; fi
+case "${CHOPPER_FIXED_QUALITY:-}" in
+    "") unset CHOPPER_FIXED_QUALITY ;;
+    standard|reduced) ;;
+    *) echo "CHOPPER_FIXED_QUALITY must be standard or reduced" >&2; exit 1 ;;
+esac
 out=$PWD/build-zeus2
 mkdir -p "$out/world"
 world=$out/world

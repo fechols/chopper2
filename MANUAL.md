@@ -56,6 +56,15 @@ The packer splits each recording into independently decodable Ogg streams of abo
 
 ## Checks
 
+For a repeatable Zeus rendering workload, build with
+`CHOPPER_FIXED_QUALITY=standard sh zeus2/build.sh` or use `reduced`.
+This produces `build-zeus2/chopper2-fixed-standard.zcart` or
+`build-zeus2/chopper2-fixed-reduced.zcart`. Both use 720p with bicubic scaling
+and keep the chosen detail through pauses and rate changes. Frame timing and
+GPU queries still run. Discard runs reporting a benchmark geometry limit.
+Use fresh saves for 60 Hz flight. Leave the variable unset for normal adaptive
+play and for pipeline recording.
+
 Run the ordinary build first. The headless tests use a Vulkan device and temporary saves. Run timing tests on an idle machine.
 
 ```sh

@@ -61,6 +61,11 @@ def build(bin_dir, record):
     player, packer = bin_dir / "zeus2", bin_dir / "zeus-cart"
     scenario = os.getenv("CHOPPER_SCENARIO")
     stem = "chopper2" + ("-" + scenario if scenario else "")
+    quality = os.getenv("CHOPPER_FIXED_QUALITY")
+    if quality:
+        if quality not in ("standard", "reduced") or record:
+            raise ValueError("use standard or reduced for benchmarks and record pipelines with the ordinary game")
+        stem += "-fixed-" + quality
     if scenario and (not scenario.isalnum() or record):
         raise ValueError("record pipelines with the normal game and use simple scenario names")
     with tempfile.TemporaryDirectory(dir=out) as tmp:

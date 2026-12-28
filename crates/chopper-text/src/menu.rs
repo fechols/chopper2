@@ -10,23 +10,24 @@ pub const BACK: u16 = 32;
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum FrameRate {
-    /// The usual one: a frame has twice the time, and the game spends it on how far it draws.
-    #[default]
+    /// A frame has twice the time, and the game spends it on how far it draws.
     Thirty = 30,
+    /// The usual one.
+    #[default]
     Sixty = 60,
 }
 
 impl FrameRate {
     pub fn load(value: &str) -> Self {
-        if value.trim() == "60" {
-            Self::Sixty
-        } else {
+        if value.trim() == "30" {
             Self::Thirty
+        } else {
+            Self::Sixty
         }
     }
 
     pub fn from_fps(fps: u8) -> Self {
-        if fps == 60 { Self::Sixty } else { Self::Thirty }
+        if fps == 30 { Self::Thirty } else { Self::Sixty }
     }
 
     pub fn label(self) -> &'static str {
@@ -193,7 +194,7 @@ mod tests {
     #[test]
     fn rate_toggles_once_per_press_and_is_saved_independently() {
         let mut m = Menu::new("en", "de", "bad", "");
-        assert_eq!(m.rate, FrameRate::Thirty);
+        assert_eq!(m.rate, FrameRate::Sixty);
         m.open(UP);
         m.update(UP, |_, _| unreachable!());
         assert_eq!(m.view()[0], 0);
@@ -203,7 +204,7 @@ mod tests {
             m.update(UP, |_, _| unreachable!());
         }
         assert_eq!(m.view()[0], RATE_ROW);
-        for (key, expected) in [(RIGHT, "60"), (OK, "30"), (LEFT, "60")] {
+        for (key, expected) in [(RIGHT, "30"), (OK, "60"), (LEFT, "30")] {
             assert!(!m.update(key, |pref, value| {
                 assert_eq!((pref, value), (Preference::FrameRate, expected));
                 false
@@ -215,14 +216,14 @@ mod tests {
         assert_eq!(m.lang().tag(), "de");
         assert_ne!(m.unsaved, 0);
         assert!(m.update(BACK, |_, _| unreachable!()));
-        assert_eq!(Menu::new("en", "", "60\n", "").rate, m.rate);
+        assert_eq!(Menu::new("en", "", "30\n", "").rate, m.rate);
     }
 
     /// The radio's voice is on until the player turns it off, and its row is the last before the top.
     #[test]
     fn the_radios_voice_is_on_until_turned_off_and_is_saved() {
         let mut m = Menu::new("en", "", "", "");
-        assert!(m.voice() && m.view()[3] == 30);
+        assert!(m.voice() && m.view()[3] == 60);
         m.open(0);
         for _ in 0..VOICE_ROW {
             m.update(DOWN, |_, _| unreachable!());
@@ -237,7 +238,7 @@ mod tests {
             m.update(0, |_, _| unreachable!());
             assert_eq!(m.voice(), expected == "on");
         }
-        assert_eq!(m.view()[3], 30 | QUIET);
+        assert_eq!(m.view()[3], 60 | QUIET);
         m.update(DOWN, |_, _| unreachable!());
         assert_eq!(m.view()[0], 0);
         assert!(!Menu::new("en", "", "", "off\n").voice() && Menu::new("en", "", "", "on").voice());

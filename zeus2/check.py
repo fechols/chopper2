@@ -161,14 +161,14 @@ def smoke(player, data):
                 "1120:right,1135:,1150:a,1165:,1240:lb+b,1255:")["log"]
     check(re.findall(r"flight mode (\d+)", modes) == ["1", "3", "2"], "flight modes")
     check(re.search(r"\([1-9]\d* manual\)", modes), "manual controls")
-    # Pick French, 60 FPS (the game starts at 30) and radio off, then open the menu on a fresh launch.
+    # Pick French, 30 FPS (the game starts at 60) and radio off, then open the menu on a fresh launch.
     menu = run(player, data, "settings", 16,
                "375:start,382:,400:down,407:,425:a,432:,450:down,457:,475:right,482:,"
                "500:a,507:,526:down,533:,550:right,557:,575:down,582:,600:right,607:")["log"]
-    check("target 60 FPS" in menu, "rate selection")
+    check("target 30 FPS" in menu, "rate selection")
     saved = run(player, data, "reloaded", 12, "360:start,370:")["log"]
     check("radio clips decoded" not in saved, "radio preference")
-    check(any(54 < float(fps) < 62 for _, _, fps, _ in window.findall(saved)), "saved frame rate")
+    check(any(24 < float(fps) < 32 for _, _, fps, _ in window.findall(saved)), "saved frame rate")
     print(f"Check the French text in {out / 'reloaded.png'}")
 
 

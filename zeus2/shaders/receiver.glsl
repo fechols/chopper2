@@ -17,6 +17,7 @@ layout(location = 2) flat in vec3 v_shade;
 layout(location = 3) in vec3 v_atlas;
 layout(location = 4) in vec3 v_far;
 layout(location = 0) out vec4 color;
+#include "texture.glsl"
 
 bool inside(vec2 at, vec4 window) {
     return all(greaterThanEqual(at, window.xy)) && all(lessThanEqual(at, window.zw + 1.0));
@@ -52,6 +53,6 @@ void main() {
     // (Drawn over pixels already drawn: outside the rect they stay as they are.)
     if (!inside(v_atlas.xy, pc.window)) discard;
 #endif
-    vec3 rgb = mix(v_shade, v_col, lit());
+    vec3 rgb = textured(mix(v_shade, v_col, lit()));
     color = dither_out(mix(pc.fog.rgb, rgb, v_clear) * (1.0 + pc.flash), gl_FragCoord, pc.seed, pc.fog.a);
 }

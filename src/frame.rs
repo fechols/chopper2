@@ -228,6 +228,11 @@ impl Screen {
         self.draws.clear();
         for d in &list.draws {
             let (kind, bias) = match d.kind {
+                // (Near enough for its materials' texture: zg.c's K_LIT_FINE and the three after it.)
+                Kind::Lit if d.fine => (21, (0.0, 0.0)),
+                Kind::LitReceiver if d.fine => (22, (0.0, 0.0)),
+                Kind::LitPlaced if d.fine => (23, (0.0, 0.0)),
+                Kind::LitPart if d.fine => (24, (0.0, 0.0)),
                 Kind::Flat => (0, (0.0, 0.0)),
                 Kind::Smoke => (9, (0.0, 0.0)),
                 Kind::Receiver => (1, (0.0, 0.0)),

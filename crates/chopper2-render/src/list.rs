@@ -92,11 +92,18 @@ impl Lit {
         }
     }
 
-    /// A face's colour in full sun and its number for the snow, as `Kind::Lit`'s colour stream has them.
+    /// A face's colour in full sun and its number for the snow, as `Kind::Lit`'s colour stream has them:
+    /// of no material (`Lit::surfaced`).
     pub fn colour(albedo: [f32; 3], key: f32) -> [u8; 4] {
+        Self::surfaced(albedo, key, crate::surface::Surface::None)
+    }
+
+    /// As `colour`, the face of a material: the fourth byte's high four bits are the material and its
+    /// low four the number for the snow (`surface.glsl`).
+    pub fn surfaced(albedo: [f32; 3], key: f32, surface: crate::surface::Surface) -> [u8; 4] {
         // (A cast: it holds at 0 and 255, and no rounding function is called for every face.)
         let byte = |v: f32| (v * 255.0 + 0.5) as u8;
-        [byte(albedo[0]), byte(albedo[1]), byte(albedo[2]), byte(key)]
+        [byte(albedo[0]), byte(albedo[1]), byte(albedo[2]), surface.bits() | ((key * 15.0 + 0.5) as u8).min(15)]
     }
 
     /// A face's normal and how much of the sun it is let have, as `Kind::Lit`'s second stream has them.
@@ -224,6 +231,8 @@ pub struct Draw {
     pub state: u32,
     /// A `Kind::LitPlaced` draw's places: the first of them in the kept places, and how many.
     pub places: (u32, u32),
+    /// A lit mesh near enough for its materials' texture to show (`DrawList::fine`): drawn with it.
+    pub fine: bool,
 }
 
 /// A caster: triangles drawn into a rect of the atlas, depth only, both sides.
@@ -615,6 +624,8 @@ pub struct DrawList {
     pub glass: Vec<crate::glass::Shown>,
     /// Geometry was clipped to fit the frame. Lower detail before the next picture.
     pub limited: bool,
+    /// Whether the lit meshes that follow are drawn with their materials' texture (`fine`).
+    fine: bool,
     /// Preserve the mesh order on adapters that take flat attributes from the last corner.
     pub last_provoking_vertex: bool,
     /// The frame's parts (`Kind::LitPart`): an array of its own on the GPU.
@@ -660,6 +671,7 @@ impl Default for DrawList {
             world: Vec::new(),
             wind: [[0.0; 4]; crate::weather::WIND],
             limited: false,
+            fine: false,
             pos: Vec::new(),
             col: Vec::new(),
             shade: Vec::new(),
@@ -703,6 +715,7 @@ impl DrawList {
 
     pub fn clear(&mut self) {
         self.limited = false;
+        self.fine = false;
         self.pos.clear();
         self.col.clear();
         self.shade.clear();
@@ -749,6 +762,13 @@ impl DrawList {
         self.fresh = true;
     }
 
+    /// Whether the lit meshes that follow (`Kind::Lit`, `LitReceiver`, `LitPlaced`, `LitPart`) are drawn
+    /// with their materials' texture (`surface.rs`): those near enough for it to show. The rest are
+    /// drawn as they were before there was one, which costs the GPU less for every pixel of them.
+    pub fn fine(&mut self, fine: bool) {
+        self.fine = fine;
+    }
+
     /// Whether the draws that follow set the frame's mark bit.
     pub fn marked(&mut self, mark: bool) {
         self.state.mark = mark;
@@ -772,7 +792,7 @@ impl DrawList {
             self.states.push(self.state);
             self.fresh = false;
         }
-        self.draws.push(Draw { kind, range, state: self.states.len() as u32 - 1, places: (0, 0) });
+        self.draws.push(Draw { kind, range, state: self.states.len() as u32 - 1, places: (0, 0), fine: self.fine });
     }
 
     /// What `d`, one of this frame's draws, is drawn by.

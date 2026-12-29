@@ -23,7 +23,7 @@ use chopper_world::terrain::{DetailLeaf, Leaf, Lod, Node, Terrain, albedo, shado
 use crate::camera::Camera;
 use crate::list::{DrawList, Kept, Kind};
 use crate::shadow::{self, ShadowMap};
-use crate::weather::{self, Light, hash, pool_key, snow_key};
+use crate::weather::{self, Light, Texture, hash, pool_key, snow_key};
 
 /// What the last frame drew.
 #[derive(Clone, Copy, Debug, Default)]
@@ -158,6 +158,8 @@ pub struct TerrainRenderer {
     /// baked).
     palette: Vec<[u8; 4]>,
     light: Option<Light>,
+    /// How much of the ground's texture shows (none until `set_texture`).
+    texture: Texture,
     /// The 4 m detail near the eye (when the heightfield has it), and this frame's detail leaves.
     detail: Detail,
     detail_leaves: Vec<DetailLeaf>,
@@ -238,6 +240,7 @@ impl TerrainRenderer {
             keyed: Vec::new(),
             palette: Vec::new(),
             light: None,
+            texture: Texture::default(),
             detail: Detail::default(),
             detail_leaves: Vec::new(),
             kept: KeptTerrain::default(),
@@ -247,6 +250,11 @@ impl TerrainRenderer {
 
     pub fn set_split(&mut self, split: f32) {
         self.lod.split = split;
+    }
+
+    /// How much of the ground's texture shows from the next `draw` on.
+    pub fn set_texture(&mut self, texture: Texture) {
+        self.texture = texture;
     }
 
     /// The leaves chosen in the last `draw` (before culling to the view).
@@ -329,7 +337,7 @@ impl TerrainRenderer {
         if self.palette.is_empty() {
             self.palette = Self::palette(terrain);
         }
-        list.world = weather::world(self.light.as_ref(), &self.palette);
+        list.world = weather::world(self.light.as_ref(), &self.palette, self.texture);
         if let Some(s) = shadow {
             list.receive(s.world_receive());
         }

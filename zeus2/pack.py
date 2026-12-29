@@ -35,7 +35,7 @@ def stage(files):
     for name in manifest["shaders"]:
         shader(name.removesuffix(".spv"), files / name)
     for path in [out / "main.wasm", out / "world/island-v1.zst", port / "cover.ktx2",
-                 assets / "sprites/smoke.rgba", root / "LICENSE", root / "THIRD-PARTY.md"]:
+                 assets / "sprites/smoke.rgba", assets / "ground/ground.rgba", assets / "surface/surface.rgba", root / "LICENSE", root / "THIRD-PARTY.md"]:
         shutil.copyfile(path, files / path.name)
     (files / "fonts").mkdir()
     for name in ("OFL.txt", "Noto-OFL.txt", "NotoCJK-OFL.txt"):

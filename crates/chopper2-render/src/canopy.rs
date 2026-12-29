@@ -55,6 +55,7 @@ impl Body<'_> {
     /// Each tree retains its own orientation and dimensions. The far shapes
     /// are solid in plan view too, for the steep view across a valley.
     pub(super) fn crown(&mut self, a: Pose, far: bool) {
+        self.thing = if matches!(a.form, Pine | Spruce) { Thing::Conifer } else { Thing::Tree };
         let (height, radius, leaves) = shape(a);
         let size = a.action;
         let lean = v(0., 0., radius * (hash(a.variant, 74) - 0.5) * 0.52);
@@ -103,7 +104,7 @@ impl Body<'_> {
 
 /// `a` as the crown it is from afar, into `out`.
 pub(super) fn far_crown(out: &mut Faces, h: &Heightfield, a: Pose) {
-    let mut body = Body { at: a.p - UP * (a.action * 0.09), x: UP.cross(a.dir), y: UP, z: a.dir, shade: h.sunlit(a.p.x, a.p.z), out: Sink::Faces(out) };
+    let mut body = Body { at: a.p - UP * (a.action * 0.09), x: UP.cross(a.dir), y: UP, z: a.dir, shade: h.sunlit(a.p.x, a.p.z), thing: Thing::Tree, out: Sink::Faces(out) };
     body.crown(a, true);
 }
 
@@ -115,7 +116,7 @@ impl Batch {
             self.crowns.truncate(limit);
         }
         for &(_, a) in &self.crowns {
-            let mut body = Body { at: a.p - UP * (a.action * 0.09), x: UP.cross(a.dir), y: UP, z: a.dir, shade: h.sunlit(a.p.x, a.p.z), out: Sink::Parts(&mut self.parts, false) };
+            let mut body = Body { at: a.p - UP * (a.action * 0.09), x: UP.cross(a.dir), y: UP, z: a.dir, shade: h.sunlit(a.p.x, a.p.z), thing: Thing::Tree, out: Sink::Parts(&mut self.parts, false) };
             body.crown(a, true);
         }
     }

@@ -277,7 +277,7 @@ impl CockpitRenderer {
         list.marked(true);
         // (Where no ground is drawn this frame, the GPU still needs the light's tint.)
         if list.world.is_empty() {
-            list.world = crate::weather::world(Some(light), &[]);
+            list.world = crate::weather::world(Some(light), &[], Default::default());
         }
         for p in self.pieces.iter() {
             let m = Self::placement(p, g);

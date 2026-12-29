@@ -123,6 +123,11 @@ impl Quality {
         self.tier >= Standard
     }
 
+    /// How much of the ground's texture and of the meshes' materials shows.
+    pub fn texture(self) -> crate::weather::Texture {
+        crate::weather::Texture { strength: 1.0, meshes: 1.0 }
+    }
+
     fn blend(mut self, to: Self, fraction: f32) -> Self {
         let mix = |a: f32, b: f32| a + (b - a) * fraction;
         self.tier = to.tier;

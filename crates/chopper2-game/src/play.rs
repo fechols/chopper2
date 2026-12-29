@@ -602,6 +602,7 @@ impl Renderer {
     /// Apply the rendering CPU's budget after any civilian snapshot was merged.
     pub fn draw_adaptive(&mut self, list: &mut DrawList, mut p: Picture<'_>, q: chopper2_render::quality::Quality) {
         self.scene.terrain.set_split(q.split);
+        self.scene.terrain.set_texture(q.texture());
         // (What time the frame has to spare goes on distance: `Quality::reach`.)
         use chopper2_render::quality::reach;
         self.scene.objects.near_range = q.near * q.reach.min(reach::NEAR);

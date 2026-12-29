@@ -6,7 +6,7 @@ Chopper 2 is distributed under the GNU General Public License, version 3 or late
 
 Fredric Echols developed Chopper 2 from his Chopper and DE25-Nano projects. The original Chopper simulation and island generator include MIT-licensed code (copyright 2026 Fredric Echols). Later additions are GPL-3.0-or-later. The simulation retains its C64 data formats. Live flight synthesizes the engine, rotor and cabin audio.
 
-Chopper 3 supplied the war and logistics code, island models, smoke and flame sprites. The author created the source artwork with Ludo.ai on a paid plan. The SID wrapper was adapted from IMPACT HD. The physical simulation uses the MIT-licensed Rapier bridge and ABI by Fredric Echols.
+Chopper 3 supplied the war and logistics code, island models, smoke and flame sprites. The author created the source artwork with Ludo.ai on a paid plan, and the ground and material tiles in `assets/ground` and `assets/surface` with it likewise. The SID wrapper was adapted from IMPACT HD. The physical simulation uses the MIT-licensed Rapier bridge and ABI by Fredric Echols.
 
 The MIT permission notice in `music/LICENSE.txt` also applies to the Chopper MIT portions, the bridge and the Zeus 2 cartridge SDK (copyright 2026 Fredric Echols). In the source tree the music notice is under `assets/music/` and the bridge notices are under `vendor/`.
 

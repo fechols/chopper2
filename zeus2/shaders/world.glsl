@@ -7,9 +7,10 @@ layout(set = 0, binding = 1, std140) uniform World {
     vec4 pool;       // a puddle's colour; a: how much of the lying fog's colour its deepest takes
     vec4 mist;       // the lying fog's colour; a: 1 in any weather, 0 for the world as baked
     vec4 snow;       // snow's colour in full sun; a: the lying fog's top, metres over the sea
-    vec4 albedo[15]; // each class's colour in full sun
+    vec4 albedo[15]; // each class's colour in full sun; a: its layer of the ground's texture, plus 1 (0: none)
     vec4 shaded[15]; // each class's colour in shadow, as baked
     vec4 traits[15]; // each class's: snow it holds, how late it goes white, puddles it holds, its kind
+    vec4 detail;     // the ground's texture: its smallest tiles a metre, how much of it shows (0: none), and how much of the meshes' (surface.glsl)
     vec4 wind;       // the wind, times how much plants flutter in it; a: the time, seconds
     vec4 sway;       // the eye; a: how far from it plants are seen to move, metres
     vec4 wake[9];    // each ring of rotor wash: its centre's x and z, its radius, its power (0: none)
@@ -35,9 +36,13 @@ vec3 misted(vec3 c, float y) {
 }
 
 // A terrain face from what it was baked as (Light::ground): its baked colour, and its class, snow
-// number and puddle number (each a byte). Its colour now, and its colour in shadow.
-void ground(vec3 c, vec4 par, float y, out vec3 lit, out vec3 shade) {
+// number and puddle number (each a byte). Its colour now, its colour in shadow, and its texture:
+// the layer and how much of it shows (none on water and puddles; ground under snow has the snow's).
+const int SNOW_CLASS = 13;
+void ground(vec3 c, vec4 par, float y, out vec3 lit, out vec3 shade, out vec2 tex) {
     int k = min(int(par.x * 255.0 + 0.5), 14);
+    float layer = world.albedo[k].a;
+    tex = vec2(layer - 1.0, layer > 0.0 ? world.detail.y : 0.0);
     if (world.mist.a == 0.0) {
         lit = c;
         shade = world.shaded[k].rgb;
@@ -60,7 +65,9 @@ void ground(vec3 c, vec4 par, float y, out vec3 lit, out vec3 shade) {
         if (par.z < t.z && damp > 0.25 + 1.8 * par.z && under < 0.5) {
             lit = world.pool.rgb * world.tint.rgb;
             shade = lit * 0.85;
+            tex.y = 0.0;
         } else {
+            if (under >= 0.5) tex.x = world.albedo[SNOW_CLASS].a - 1.0;
             a *= t.w == 3.0 ? 1.0 : t.w == 1.0 ? wet * (1.0 - 0.15 * damp) : wet;
             lit = snowed(a, ambient + direct * sun, under);
             shade = snowed(a, ambient, under);

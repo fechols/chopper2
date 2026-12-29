@@ -12,12 +12,21 @@ layout(location = 1) out float v_clear;
 layout(location = 2) flat out vec3 v_shade;
 layout(location = 3) out vec3 v_atlas;
 layout(location = 4) out vec3 v_far;
+layout(location = 5) out vec2 v_uv;
+layout(location = 6) flat out vec2 v_tex;
+layout(location = 7) out vec2 v_mix;
+layout(location = 8) out vec3 v_near;
 
 void main() {
     vec4 p = vec4(pos, 1.0);
     gl_Position = pc.clip * p;
     v_clear = clear_of_fog(pos);
-    ground(col.rgb, par, pos.y, v_col, v_shade);
-    v_atlas = vec3(dot(pc.atlas_u, p), dot(pc.atlas_v, p), dot(pc.atlas_d, p));
-    v_far = vec3(dot(pc.far_u, p), dot(pc.far_v, p), dot(pc.far_d, p));
+    ground(col.rgb, par, pos.y, v_col, v_shade, v_tex);
+    // What a face needs to blend into its neighbours' ground (texture.glsl): each corner's own layer
+    // (15 for none) and its square, and its own face's colour, each smooth across the face.
+    float own = v_tex.y > 0.0 ? v_tex.x : 15.0;
+    v_mix = vec2(own, own * own);
+    v_near = v_col;
+    // The texture lies on the map, seen from above: in its smallest tiles.
+    v_uv = pos.xz * world.detail.x;
 }

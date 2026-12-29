@@ -7,6 +7,7 @@ use crate::{
     weather::{Light, hash},
 };
 use Form::*;
+use crate::surface::{Surface, Thing, guess};
 #[path = "canopy.rs"]
 mod canopy;
 #[path = "field.rs"]
@@ -157,6 +158,11 @@ fn open(albedo: Colour, sunlit: f32) -> Paint {
     (Lit::colour(albedo, 0.), Lit::normal(UP, sunlit))
 }
 
+/// A blade of grass or a reed's colour, as its part has it: of that material.
+fn bladed(col: [u8; 4]) -> [u8; 4] {
+    [col[0], col[1], col[2], Surface::Blade.bits()]
+}
+
 /// A face that shines by itself (a lamp): no normal tells the GPU so (`lit.vert`).
 const LAMP: Paint = ([255, 239, 158, 255], [128, 128, 128, 255]);
 
@@ -218,7 +224,8 @@ impl Mesh {
             let n = if how == 255 { v(n.x.signum() * (n.x.abs() > 1e-6) as u8 as f32, n.y.signum() * (n.y.abs() > 1e-6) as u8 as f32, 0.) } else { n * (1. / n.length().max(1e-7)) };
             let mut nrm = Lit::normal(n, 1.);
             nrm[3] = how;
-            faces.add(*t, ([WHITE_AS_KEPT, WHITE_AS_KEPT, WHITE_AS_KEPT, 255], nrm));
+            // (Of no material of its own: its part's. Tinted: the fourth byte's low bits.)
+            faces.add(*t, ([WHITE_AS_KEPT, WHITE_AS_KEPT, WHITE_AS_KEPT, 15], nrm));
         }
         Mesh { faces, kept: Kept::default() }
     }
@@ -267,18 +274,26 @@ impl Mesh {
                 // A model: each face its own colour, or (a vehicle's body) a grey its paint tints.
                 let (name, painted) = (NAMES[(k - MODELS) / 2], (k - MODELS) % 2 == 1);
                 let m = &library()[name];
+                let thing = match name {
+                    "barn" | "house_a" | "house_b" => Thing::Building,
+                    "boulder_a" | "boulder_b" | "boulder_c" => Thing::Rock,
+                    "pine" | "spruce" => Thing::Conifer,
+                    "aspen" | "tree" => Thing::Tree,
+                    _ => Thing::Machine,
+                };
                 let mut faces = Faces::default();
                 for (t, c) in m.tris.iter().zip(&m.albedo) {
                     let n = (t[1] - t[0]).cross(t[2] - t[0]);
-                    let mut nrm = Lit::normal(n * (1. / n.length().max(1e-7)), 1.);
+                    let n = n * (1. / n.length().max(1e-7));
+                    let mut nrm = Lit::normal(n, 1.);
                     nrm[3] = 0;
+                    // (Each face's own material, and in the low bits whether its part's colour tints it.)
                     let col = match model_colour(name, *c, painted) {
-                        Ok(own) => {
-                            let mut col = Lit::colour(own, 0.);
-                            col[3] = 0;
-                            col
+                        Ok(own) => Lit::surfaced(own, 0., guess(thing, own, n)),
+                        Err(grey) => {
+                            let g = (grey * WHITE_AS_KEPT as f32 + 0.5).min(255.) as u8;
+                            [g, g, g, Surface::Paint.bits() | 15]
                         }
-                        Err(grey) => [(grey * WHITE_AS_KEPT as f32 + 0.5).min(255.) as u8; 3].into_iter().chain([255]).collect::<Vec<u8>>().try_into().unwrap(),
                     };
                     faces.add(*t, (col, nrm));
                 }
@@ -469,7 +484,7 @@ pub(super) struct Batch {
     blocks: crate::compat::HashMap<(i32, i32), Horizon>,
     horizon: Vec<((i32, i32), u32, bool)>,
     meshes: Vec<Option<Mesh>>,
-    drawn: Vec<(u32, u32, u32, u32, u32)>,
+    drawn: Vec<(u32, u32, u32, u32, u32, bool)>,
     flushed: bool,
     /// Scratch: where the far patches' crowns lie on the GPU.
     runs: Vec<(u32, u32)>,
@@ -492,6 +507,8 @@ struct Body<'a> {
     y: V,
     z: V,
     shade: f32,
+    /// What it is: what its parts are made of (`surface::guess`).
+    thing: Thing,
     out: Sink<'a>,
 }
 impl Body<'_> {
@@ -506,7 +523,8 @@ impl Body<'_> {
     /// body's, in colour `c`.
     #[allow(clippy::too_many_arguments)]
     fn part(&mut self, mesh: usize, verts: usize, x: V, y: V, z: V, at: V, c: Colour, q: f32) {
-        let (col, sun) = if c[0] > 1. { (LAMP.0, Part::LAMP) } else { (Lit::colour(c, 0.), self.shade) };
+        let made = if mesh == BLADE { Surface::Blade } else { guess(self.thing, c, UP) };
+        let (col, sun) = if c[0] > 1. { (LAMP.0, Part::LAMP) } else { (Lit::surfaced(c, 0., made), self.shade) };
         let part = Part::new(self.dir(x), self.dir(y), self.dir(z), self.pos(at), col, q, sun);
         if let Sink::Parts(to, cast) = &mut self.out {
             to.push(mesh, *cast, verts, part);
@@ -516,7 +534,8 @@ impl Body<'_> {
         if let Sink::Faces(out) = &mut self.out {
             let [a, b, d] = t.map(|p| self.at + self.x * p.x + self.y * p.y + self.z * p.z);
             let n = (b - a).cross(d - a);
-            let paint = if c[0] > 1. { LAMP } else { (Lit::colour(c, 0.), Lit::normal(n * (1. / n.length().max(1e-7)), self.shade)) };
+            let n = n * (1. / n.length().max(1e-7));
+            let paint = if c[0] > 1. { LAMP } else { (Lit::surfaced(c, 0., guess(self.thing, c, n)), Lit::normal(n, self.shade)) };
             out.add([a, b, d], paint);
             return;
         }
@@ -593,6 +612,7 @@ impl Body<'_> {
         }
     }
     fn bird(&mut self, a: Pose, near: bool) {
+        self.thing = Thing::Animal;
         let gull = a.form == Gull;
         let hawk = a.form == Hawk;
         let c = if hawk {
@@ -652,6 +672,7 @@ impl Body<'_> {
         }
     }
     fn mammal(&mut self, a: Pose, near: bool) {
+        self.thing = Thing::Animal;
         let (size, body, head) = match a.form {
             Antelope => (1.14, [0.82, 0.51, 0.22], [0.50, 0.29, 0.12]),
             Bison => (1.66, [0.39, 0.235, 0.135], [0.22, 0.135, 0.09]),
@@ -730,6 +751,7 @@ impl Body<'_> {
         );
     }
     fn swimmer(&mut self, a: Pose, near: bool) {
+        self.thing = Thing::Animal;
         let (s, c) = match a.form {
             Fish => (0.52, [0.66, 0.81, 0.81]),
             Dolphin => (1.64, [0.35, 0.56, 0.64]),
@@ -774,6 +796,7 @@ impl Body<'_> {
     // Broad window and door frames remain legible above the street. The
     // boarding view is close enough to see the passengers through the glass.
     fn coach(&mut self, a: Pose, paint: Colour) {
+        self.thing = Thing::Machine;
         let belt = [0.95, 0.58, 0.13];
         self.boxy(UP * 0.37, v(1.25, 1., 5.21), paint);
         self.boxy(UP * 1.37, v(1.26, 0.18, 5.22), belt);
@@ -829,6 +852,7 @@ impl Body<'_> {
         }
     }
     fn shelter(&mut self) {
+        self.thing = Thing::Camp;
         for s in [-1., 1.] {
             self.boxy(v(-0.68, 0., s * 2.1), v(0.07, 2.6, 0.07), DARK);
         }
@@ -853,6 +877,7 @@ impl Body<'_> {
     }
 
     fn market(&mut self, a: Pose, near: bool) {
+        self.thing = Thing::Camp;
         let open = a.action > 0.;
         let stone = [0.62, 0.53, 0.4];
         self.boxy(UP * (-3.), v(5.7, 3.15, 3.9), stone);
@@ -892,6 +917,7 @@ impl Body<'_> {
     }
 
     fn school(&mut self, near: bool) {
+        self.thing = Thing::Building;
         let brick = [0.80, 0.65, 0.42];
         let tile = [0.70, 0.20, 0.12];
         self.boxy(UP * (-1.), v(6.45, 5., 3.9), brick);
@@ -927,6 +953,7 @@ impl Body<'_> {
     }
 
     fn vehicle(&mut self, a: Pose, near: bool, night: f32) {
+        self.thing = Thing::Machine;
         let paint = PAINT[a.variant as usize % PAINT.len()];
         if a.form == Bike {
             for z in [-0.6, 0.6] {
@@ -983,6 +1010,7 @@ impl Body<'_> {
     }
 
     fn walker(&mut self, a: Pose, near: bool) {
+        self.thing = Thing::Person;
         if a.form == Pupil {
             self.x = self.x * 0.81;
             self.y = self.y * 0.8;
@@ -1025,6 +1053,7 @@ impl Body<'_> {
     }
 
     fn trawler(&mut self, a: Pose, near: bool, night: f32) {
+        self.thing = Thing::Machine;
         let paint = PAINT[1 + a.variant as usize % 6];
         let deck = [0.62, 0.49, 0.32];
         let mast = v(0., 5.7, -0.63);
@@ -1076,6 +1105,7 @@ impl Body<'_> {
     }
 
     fn building(&mut self, a: Pose, near: bool) {
+        self.thing = Thing::Building;
         let (name, size) = if a.form == Barn {
             ("barn", 15.)
         } else if a.variant % 2 == 1 {
@@ -1101,6 +1131,11 @@ impl Body<'_> {
     }
 
     fn plant(&mut self, a: Pose, near: bool, env: &crate::environment::Environment, time: f32, distance: f32) {
+        self.thing = match a.form {
+            Pine | Spruce => Thing::Conifer,
+            Stone => Thing::Rock,
+            _ => Thing::Tree,
+        };
         if !matches!(a.form, Stone | Log) {
             if env.burnt(a.p) {
                 if a.form != Shrub {
@@ -1439,7 +1474,7 @@ impl Batch {
                             let p = last[1] + (next[1] - last[1]) * (0.1 * j as f32);
                             let tip = p + UP * (0.55 + hash(i, j) * 1.25) + env.bend(p, time, 1.15);
                             let q = p + v(0.18, 0., 0.08);
-                            self.parts.push(BLADE, false, 6, Part::new(q - p, tip - p, V::default(), p, reed.0, Part::PLAIN, reed.1[3] as f32 / 255.));
+                            self.parts.push(BLADE, false, 6, Part::new(q - p, tip - p, V::default(), p, bladed(reed.0), Part::PLAIN, reed.1[3] as f32 / 255.));
                         }
                     }
                 }
@@ -1518,7 +1553,7 @@ impl Batch {
                     let a = p - tip;
                     let b = p + tip;
                     let c = p + (UP * (1. - push.length().min(0.74)) + push + tip * 2.) * height;
-                    self.parts.push(BLADE, false, 6, Part::new(b - a, c - a, V::default(), a, color.0, Part::PLAIN, color.1[3] as f32 / 255.));
+                    self.parts.push(BLADE, false, 6, Part::new(b - a, c - a, V::default(), a, bladed(color.0), Part::PLAIN, color.1[3] as f32 / 255.));
                 }
             }
         }
@@ -1745,7 +1780,7 @@ impl Batch {
             if matches!(a.form, Military(Field::Squad { .. })) {
                 self.squads.push(a.p);
             }
-            let mut b = Body { at: a.p, x, y: a.dir.cross(x), z: a.dir, shade, out: Sink::Parts(&mut self.parts, cast) };
+            let mut b = Body { at: a.p, x, y: a.dir.cross(x), z: a.dir, shade, thing: Thing::Camp, out: Sink::Parts(&mut self.parts, cast) };
             match a.form {
                 Military(form) => b.field(form, a, h, d2, night),
                 Bird | Gull | Hawk => b.bird(a, d2 < 120. * 120.),
@@ -1867,13 +1902,14 @@ impl Batch {
             let (Some(a), Some(b)) = (list.part_run(cast), list.part_run(plain)) else {
                 continue;
             };
-            self.drawn.push((first, f.pos.len() as u32, a.0, a.1, a.1 + b.1));
+            // (The models are drawn near, where their materials show; a body's own parts are small or far.)
+            self.drawn.push((first, f.pos.len() as u32, a.0, a.1, a.1 + b.1, k >= MODELS || k == BLADE));
         }
     }
     pub(super) fn cast(&mut self, list: &mut DrawList, rect: &Rect, offset: (f32, f32)) -> bool {
         self.flush(list);
         let mut any = false;
-        for &(first, count, parts, casting, _) in &self.drawn {
+        for &(first, count, parts, casting, ..) in &self.drawn {
             list.cast_parts(first, count, (parts, casting), rect.light, rect.viewport, offset);
             any |= casting != 0;
         }
@@ -1887,9 +1923,11 @@ impl Batch {
         let n = faces.pos.len().min(330000usize.saturating_sub(list.pos.len())) / 3 * 3;
         list.limited |= n < faces.pos.len();
         list.plain_shaded(Kind::LitDecal, &faces.pos[..n], &faces.col[..n], &faces.nrm[..n]);
-        for &(first, count, parts, _, all) in &self.drawn {
+        for &(first, count, parts, _, all, fine) in &self.drawn {
+            list.fine(fine);
             list.run_parts(first, count, (parts, all));
         }
+        list.fine(false);
         // The horizon's trees and rocks: each block's parts where the GPU keeps them, as many of them
         // as stand.
         if !self.horizon.is_empty() {
@@ -1983,9 +2021,9 @@ mod still_tests {
         ];
         for (name, build) in builds {
             let mut faces = Faces::default();
-            build(&mut Body { at, x, y: dir.cross(x), z: dir, shade: 0.75, out: Sink::Faces(&mut faces) });
+            build(&mut Body { at, x, y: dir.cross(x), z: dir, shade: 0.75, thing: Thing::Camp, out: Sink::Faces(&mut faces) });
             let mut parts = Parts::default();
-            build(&mut Body { at, x, y: dir.cross(x), z: dir, shade: 0.75, out: Sink::Parts(&mut parts, true) });
+            build(&mut Body { at, x, y: dir.cross(x), z: dir, shade: 0.75, thing: Thing::Camp, out: Sink::Parts(&mut parts, true) });
             assert_eq!(parts.verts, faces.pos.len(), "{name}: the budget counts what was built");
             assert_eq!(parts.cast_verts, parts.verts);
             // Each as (its corners, its colour), no faces of no area (a taper that ends in a point).
@@ -1999,7 +2037,8 @@ mod still_tests {
                 for part in &runs[0] {
                     for (t, c) in mesh.faces.pos.chunks_exact(3).zip(mesh.faces.col.chunks_exact(3)) {
                         let t = [0, 1, 2].map(|i| part.point(t[i], k == TAPER));
-                        let col = if c[0][3] == 255 {
+                        // (Tinted by its part's colour: the low bits of the fourth byte, under its material.)
+                        let col = if c[0][3] & 15 == 15 {
                             [0, 1, 2, 3].map(|i| if i == 3 { 0 } else { (c[0][i] as f32 * part.col[i] as f32 / WHITE_AS_KEPT as f32 + 0.5).min(255.) as u8 })
                         } else {
                             c[0]

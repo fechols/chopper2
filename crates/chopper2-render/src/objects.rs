@@ -20,6 +20,9 @@ use crate::list::{DrawList, Kept, Kind, Lit, Place};
 use crate::shadow::Rect;
 use crate::weather::{Light, hash};
 
+/// Scenery and units nearer than this are drawn with their materials' texture (`DrawList::fine`).
+const FINE_M: f32 = 220.0;
+
 const CELL: f32 = 256.0;
 const CELLS: usize = (SIZE_M / CELL) as usize;
 
@@ -56,7 +59,7 @@ impl Mesh {
         let mut col = vec![[0, 0, 0, 255]; ix.pos.len()];
         let mut nrm = vec![[128, 255, 128, 255]; ix.pos.len()];
         for (f, &s) in ix.slot.iter().enumerate() {
-            col[s as usize] = Lit::colour(m.albedo[f], hash(f as u32, key));
+            col[s as usize] = Lit::surfaced(m.albedo[f], hash(f as u32, key), crate::surface::guess_scenery(m.albedo[f], m.normal(f)));
             nrm[s as usize] = Lit::normal(m.normal(f), 1.0);
         }
         Self { pos: ix.pos, col, nrm, idx: ix.idx, kept: Default::default() }
@@ -410,6 +413,7 @@ impl ObjectRenderer {
             let d = distance(cell.lo, cell.hi);
             if d < scenery_range && frustum.sees(cell.lo, cell.hi) {
                 let (meshes, triangles) = if d < near_range { (&self.near, cell.near) } else { (&self.far, cell.far) };
+                list.fine(d < FINE_M);
                 let Some(at) = cell.at(list) else {
                     list.limited = true;
                     continue;
@@ -435,12 +439,14 @@ impl ObjectRenderer {
             };
             let to_world = placement(u.pos, u.yaw);
             let sunlit = hf.sunlit(u.pos.x, u.pos.z);
+            list.fine(d < FINE_M);
             stats.triangles += self.draw_lit(list, view, to_world, m, sunlit, true);
             for s in &m.spinners {
                 stats.triangles += self.draw_lit(list, view, to_world * s.at(u.rotor), s.part(u.blur), sunlit, false);
             }
             stats.units += 1;
         }
+        list.fine(false);
         list.to_eye(view);
         self.stats = stats;
     }
@@ -456,7 +462,7 @@ impl ObjectRenderer {
             let mut col = vec![[0, 0, 0, 255]; ix.pos.len()];
             let mut nrm = vec![[128, 255, 128, 255]; ix.pos.len()];
             for (k, &s) in ix.slot.iter().enumerate() {
-                col[s as usize] = Lit::colour(m.albedo[k], hash(k as u32, 5));
+                col[s as usize] = Lit::surfaced(m.albedo[k], hash(k as u32, 5), crate::surface::guess(crate::surface::Thing::Machine, m.albedo[k], m.normal(k)));
                 nrm[s as usize] = Lit::normal(m.normal(k), 1.0);
             }
             (col, nrm)

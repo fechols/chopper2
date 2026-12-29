@@ -41,6 +41,7 @@ pub mod panel;
 pub mod precip;
 pub mod scene;
 pub mod shadow;
+pub mod surface;
 pub mod terrain;
 pub mod trails;
 pub mod wire;

@@ -223,6 +223,41 @@ pub fn ground_traits(class: Class) -> [f32; 4] {
     [up, late, holds, kind]
 }
 
+/// The ground's texture (`assets/ground`, `texture.glsl`): a tile for each class of ground, laid over
+/// the map at every size from `TILE_M` up, scaling the face's lit colour about 1. How much of it shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Texture {
+    pub strength: f32,
+    /// How much of the meshes' materials shows (`surface.rs`).
+    pub meshes: f32,
+}
+
+impl Texture {
+    /// The smallest tile's side on the ground, metres.
+    pub const TILE_M: f32 = 8.0;
+    /// The tiles in the cartridge, in layer order (`assets/ground/bake.py` has the same list).
+    pub const LAYERS: [&'static str; 12] = ["grass", "meadow", "forest", "field_a", "field_b", "rock", "scree", "sand", "road", "pad", "snow", "alpine"];
+}
+
+/// A class's layer of the ground's texture: water has none.
+pub fn ground_layer(class: Class) -> Option<u8> {
+    Some(match class {
+        Class::Water | Class::Shallow => return None,
+        Class::Grass => 0,
+        Class::Meadow => 1,
+        Class::Forest => 2,
+        Class::FieldA => 3,
+        Class::FieldB => 4,
+        Class::Rock => 5,
+        Class::Scree => 6,
+        Class::Sand => 7,
+        Class::Road => 8,
+        Class::Pad | Class::PadMark => 9,
+        Class::Snow => 10,
+        Class::Alpine => 11,
+    })
+}
+
 /// The kinds of ground in `ground_traits`: hard (a wet road is darker than wet grass), water (not lit:
 /// it takes the sky's brightness) and snow (snow already). 0 is any other.
 const HARD_GROUND: f32 = 1.0;
@@ -232,10 +267,11 @@ const SNOW_GROUND: f32 = 3.0;
 /// The numbers the GPU lights the ground by (the `World` block of `world.glsl`, as many `vec4`):
 /// `light`, or None for the world as it was baked; `shaded`, each class's colour in shadow as baked.
 /// What `Light::ground` works out per vertex, the GPU works out from these.
-pub const WORLD: usize = 5 + 3 * Class::ALL.len() + WIND;
+pub const WORLD: usize = 5 + 3 * Class::ALL.len() + 1 + WIND;
 /// Its last rows: what plants move by (`DrawList::wind`, put there as the frame is shown).
 pub const WIND: usize = 11;
-pub fn world(light: Option<&Light>, shaded: &[[u8; 4]]) -> Vec<[f32; 4]> {
+/// `texture`: how much of the ground's texture shows (`Texture`; 0 for none).
+pub fn world(light: Option<&Light>, shaded: &[[u8; 4]], texture: Texture) -> Vec<[f32; 4]> {
     let l = light.copied().unwrap_or(Light { ambient: 0.0, sun: 0.0, tint: [1.0; 3], wet: 1.0, depth: 0.0, base: 0.0, pool: [0.0; 3], mist: 0.0, mist_colour: [0.0; 3] });
     let mut w = Vec::with_capacity(WORLD);
     w.push([l.ambient, l.sun, l.wet, l.depth]);
@@ -245,10 +281,11 @@ pub fn world(light: Option<&Light>, shaded: &[[u8; 4]]) -> Vec<[f32; 4]> {
     w.push([SNOW[0], SNOW[1], SNOW[2], mist_top(l.mist)]);
     w.extend(Class::ALL.iter().map(|&c| {
         let a = albedo(c);
-        [a[0], a[1], a[2], 0.0]
+        [a[0], a[1], a[2], ground_layer(c).map_or(0.0, |k| k as f32 + 1.0)]
     }));
     w.extend((0..Class::ALL.len()).map(|k| shaded.get(k).map_or([0.0; 4], |s| [s[0] as f32 / 255.0, s[1] as f32 / 255.0, s[2] as f32 / 255.0, 0.0])));
     w.extend(Class::ALL.iter().map(|&c| ground_traits(c)));
+    w.push([1.0 / Texture::TILE_M, texture.strength, texture.meshes, 0.0]);
     w.extend([[0.0; 4]; WIND]);
     w
 }

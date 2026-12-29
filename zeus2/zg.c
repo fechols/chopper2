@@ -24,6 +24,9 @@
 
 _Noreturn void quit(int code);
 enum { SAMPLER_BINDING = 1 };
+#ifndef GROUND_ANISOTROPY
+#define GROUND_ANISOTROPY 16
+#endif
 
 enum { H = CHOPPER_RENDER_HEIGHT, BLOCK_WORDS = 60, BLOCK_BYTES = 4 * BLOCK_WORDS, BLOCK_STEP = 256 };
 /* What a lit draw is lit by: words after its block's own (push.glsl's LIT). */
@@ -147,7 +150,7 @@ static WGPURenderPipeline text_pipe;
 static WGPUBindGroup font_group;
 static WGPUBuffer text_buf;
 static WGPUBuffer pos_buf, col_buf, shade_buf, idx_buf, place_buf, line_pos_buf, line_col_buf, glass_buf, block_buf, world_buf;
-static WGPUShaderModule ground_vs, own_fs, lit_vs, placed_vs, placed_cast_vs, part_vs, part_cast_vs;
+static WGPUShaderModule ground_vs, ground_fs, ground_flat_fs, own_fs, lit_vs, lit_fs, lit_receiver_fs, placed_vs, placed_cast_vs, part_vs, part_cast_vs;
 static uint8_t *stage;                  /* a frame's blocks */
 static uint32_t staged;
 static WGPUTextureView frame_view, frame_depth_view, atlas_view;
@@ -162,8 +165,8 @@ static WGPUBindGroup filtered_group;
 static WGPUShaderModule upscale_vs, upscale_fs;
 static WGPURenderPipeline upscale_pipe;
 static WGPUBindGroupLayout colour_layout;
-static WGPUBindGroup smoke_group, block_group, atlas_group, frame_linear_group, frame_nearest_group;
-static WGPUPipelineLayout cast_layout, scene_layout, post_layout;
+static WGPUBindGroup smoke_group, block_group, atlas_group, ground_group, frame_linear_group, frame_nearest_group;
+static WGPUPipelineLayout cast_layout, scene_layout, ground_layout, post_layout;
 static WGPUShaderModule smoke_vs, smoke_fs, cast_vs, flat_vs, flat_fs, receiver_vs, receiver_fs, drop_vs, drop_fs, fxaa_fs, full_vs;
 static WGPURenderPipeline line_pipe, drop_pipe, fxaa_pipe;
 
@@ -399,6 +402,96 @@ static WGPUBindGroup smoke_make(WGPUBindGroupLayout layout)
     return group;
 }
 
+/* The ground's texture and the meshes' (texture.glsl; assets/ground/bake.py
+ * and assets/surface/bake.py make the files): a tile for each class of ground
+ * and then one for each material, a layer each, with every mip, repeated.
+ * Group 2 of the ground's pipelines and the lit meshes'. 9 MB on the GPU. */
+enum { GROUND_SIDE = 256, GROUND_TILES = 12, SURFACE_TILES = 15, GROUND_LAYERS = GROUND_TILES + SURFACE_TILES, GROUND_MIPS = 9 };
+static WGPUBindGroupLayout ground_texture_layout(void)
+{
+    WGPUBindGroupLayoutEntry e[3] = { WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT };
+    e[0].binding = 0;
+    e[0].visibility = WGPUShaderStage_Fragment;
+    e[0].texture.sampleType = WGPUTextureSampleType_Float;
+    e[0].texture.viewDimension = WGPUTextureViewDimension_2DArray;
+    /* The ground's sampler, and the meshes' (which does not stretch a read). */
+    for (uint32_t k = 1; k < 3; k++) {
+        e[k].binding = k;
+        e[k].visibility = WGPUShaderStage_Fragment;
+        e[k].sampler.type = WGPUSamplerBindingType_Filtering;
+    }
+    WGPUBindGroupLayoutDescriptor d = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
+    d.entryCount = 3;
+    d.entries = e;
+    return wgpuDeviceCreateBindGroupLayout(device, &d);
+}
+
+static WGPUBindGroup ground_make(WGPUBindGroupLayout layout)
+{
+    WGPUTextureDescriptor desc = WGPU_TEXTURE_DESCRIPTOR_INIT;
+    desc.usage = WGPUTextureUsage_CopyDst | WGPUTextureUsage_TextureBinding;
+    desc.format = WGPUTextureFormat_RGBA8Unorm;
+    desc.size = (WGPUExtent3D){ GROUND_SIDE, GROUND_SIDE, GROUND_LAYERS };
+    desc.mipLevelCount = GROUND_MIPS;
+    WGPUTexture tex = wgpuDeviceCreateTexture(device, &desc);
+    need(tex != NULL, "ground texture");
+    static const struct { const char *name; uint32_t first, layers; } files[2] = {
+        { "ground.rgba", 0, GROUND_TILES }, { "surface.rgba", GROUND_TILES, SURFACE_TILES } };
+    for (size_t k = 0; k < 2; k++) {
+        const uint32_t layers = files[k].layers;
+        size_t len, want = 0, at = 0;
+        for (uint32_t m = 0; m < GROUND_MIPS; m++) want += (size_t)layers * (GROUND_SIDE >> m) * (GROUND_SIDE >> m) * 4;
+        uint8_t *bytes = await_bytes(fetchArrayBuffer(files[k].name), &len);
+        need(bytes && len == want, files[k].name);
+        /* A file is a mip after another, each every layer's rows. */
+        for (uint32_t m = 0; m < GROUND_MIPS; m++) {
+            const uint32_t side = GROUND_SIDE >> m;
+            WGPUTexelCopyTextureInfo dst = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+            dst.texture = tex;
+            dst.mipLevel = m;
+            dst.origin.z = files[k].first;
+            WGPUTexelCopyBufferLayout rows = WGPU_TEXEL_COPY_BUFFER_LAYOUT_INIT;
+            rows.bytesPerRow = side * 4;
+            rows.rowsPerImage = side;
+            const WGPUExtent3D size = { side, side, layers };
+            const size_t n = (size_t)layers * side * side * 4;
+            wgpuQueueWriteTexture(queue, &dst, bytes + at, n, &rows, &size);
+            at += n;
+        }
+        free(bytes);
+    }
+    WGPUTextureViewDescriptor vd = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
+    vd.dimension = WGPUTextureViewDimension_2DArray;
+    WGPUTextureView view = wgpuTextureCreateView(tex, &vd);
+    WGPUSamplerDescriptor sd = WGPU_SAMPLER_DESCRIPTOR_INIT;
+    sd.addressModeU = sd.addressModeV = WGPUAddressMode_Repeat;
+    sd.magFilter = sd.minFilter = WGPUFilterMode_Linear;
+    sd.mipmapFilter = WGPUMipmapFilterMode_Linear;
+    /* (Seen from a helicopter the ground is nearly edge on: texture.glsl's
+     * STRETCH is this.) */
+    sd.maxAnisotropy = GROUND_ANISOTROPY;
+    WGPUBindGroupEntry e[3] = { WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT };
+    e[0].binding = 0;
+    e[0].textureView = view;
+    e[1].binding = SAMPLER_BINDING;
+    e[1].sampler = wgpuDeviceCreateSampler(device, &sd);
+    /* (The meshes' reads are not stretched.) */
+    sd.maxAnisotropy = 1;
+    e[2].binding = 2;
+    e[2].sampler = wgpuDeviceCreateSampler(device, &sd);
+    WGPUBindGroupDescriptor d = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+    d.layout = layout;
+    d.entryCount = 3;
+    d.entries = e;
+    WGPUBindGroup group = wgpuDeviceCreateBindGroup(device, &d);
+    need(group != NULL, "ground bind group");
+    wgpuSamplerRelease(e[1].sampler);
+    wgpuSamplerRelease(e[2].sampler);
+    wgpuTextureViewRelease(view);
+    wgpuTextureRelease(tex);
+    return group;
+}
+
 /* Upload the shared R8 glyph mask once, independent of the selected language. */
 static WGPUBindGroup font_make(WGPUBindGroupLayout layout, const uint8_t *mask, uint32_t w, uint32_t h)
 {
@@ -425,9 +518,17 @@ static WGPUBindGroup font_make(WGPUBindGroupLayout layout, const uint8_t *mask, 
 
 /* Scene draw IDs are shared with src/frame.rs. */
 enum { K_FLAT, K_RECEIVER, K_OVERLAY, K_DECAL, K_CAST, K_LINE, K_TEXT, K_DROP, K_FXAA, K_SMOKE = 9, K_UPSCALE,
-       K_GROUND, K_GROUND_FLAT, K_GROUND_OWN, K_LIT, K_LIT_RECEIVER, K_LIT_PLACED, K_LIT_DECAL, K_CAST_PLACED, K_LIT_PART, K_CAST_PART };
+       K_GROUND, K_GROUND_FLAT, K_GROUND_OWN, K_LIT, K_LIT_RECEIVER, K_LIT_PLACED, K_LIT_DECAL, K_CAST_PLACED, K_LIT_PART, K_CAST_PART,
+       /* The four lit kinds again, near enough for their materials' texture (surface.glsl). */
+       K_LIT_FINE, K_LIT_RECEIVER_FINE, K_LIT_PLACED_FINE, K_LIT_PART_FINE };
 /* The light the ground is lit by (world.glsl's World block), in vec4s. */
-enum { WORLD_WORDS = 4 * (5 + 3 * 15 + 11) };
+enum { WORLD_WORDS = 4 * (5 + 3 * 15 + 1 + 11) };
+
+/* The kinds that read the tiles (group 2): the ground's and the near lit meshes'. */
+static bool textured(int kind)
+{
+    return kind == K_GROUND || kind == K_GROUND_FLAT || kind == K_GROUND_OWN || kind == K_LIT_FINE || kind == K_LIT_RECEIVER_FINE || kind == K_LIT_PLACED_FINE || kind == K_LIT_PART_FINE;
+}
 
 static WGPUVertexAttribute attribute(WGPUVertexFormat format, uint32_t offset, uint32_t location)
 {
@@ -445,25 +546,29 @@ static WGPURenderPipeline pipeline_make(int kind, int32_t units, float slope)
     WGPUVertexAttribute a[8];
     WGPUVertexBufferLayout b[4] = { WGPU_VERTEX_BUFFER_LAYOUT_INIT, WGPU_VERTEX_BUFFER_LAYOUT_INIT, WGPU_VERTEX_BUFFER_LAYOUT_INIT, WGPU_VERTEX_BUFFER_LAYOUT_INIT };
     size_t nb = 0;
-    bool placed = kind == K_LIT_PLACED || kind == K_CAST_PLACED;
-    bool parts = kind == K_LIT_PART || kind == K_CAST_PART;
+    bool placed = kind == K_LIT_PLACED || kind == K_LIT_PLACED_FINE || kind == K_CAST_PLACED;
+    bool parts = kind == K_LIT_PART || kind == K_LIT_PART_FINE || kind == K_CAST_PART;
     WGPUShaderModule vs = flat_vs, fs = flat_fs;
     bool depth = false, write = false, cull = false, scene = true;
     switch (kind) {
     case K_CAST: vs = cast_vs, fs = NULL, nb = 1, depth = write = true; break;
     case K_CAST_PLACED: vs = placed_cast_vs, fs = NULL, nb = 1, depth = write = true; break;
+    case K_LIT_PLACED_FINE: vs = placed_vs, fs = lit_fs, nb = 3, depth = write = cull = true; break;
     case K_LIT_PLACED: vs = placed_vs, nb = 3, depth = write = cull = true; break;
     case K_CAST_PART: vs = part_cast_vs, fs = NULL, nb = 1, depth = write = true; break;
+    case K_LIT_PART_FINE: vs = part_vs, fs = lit_fs, nb = 3, depth = write = cull = true; break;
     case K_LIT_PART: vs = part_vs, nb = 3, depth = write = cull = true; break;
     case K_FLAT: nb = 2, depth = write = cull = true; break;
     case K_RECEIVER: vs = receiver_vs, fs = receiver_fs, nb = 3, depth = write = cull = true; break;
     case K_OVERLAY: vs = receiver_vs, fs = receiver_fs, nb = 3, depth = cull = true; break;
     /* The ground, lit here: its third array is not a colour. */
-    case K_GROUND: vs = ground_vs, fs = receiver_fs, nb = 3, depth = write = cull = true; break;
-    case K_GROUND_FLAT: vs = ground_vs, nb = 3, depth = write = cull = true; break;
+    case K_GROUND: vs = ground_vs, fs = ground_fs, nb = 3, depth = write = cull = true; break;
+    case K_GROUND_FLAT: vs = ground_vs, fs = ground_flat_fs, nb = 3, depth = write = cull = true; break;
     case K_GROUND_OWN: vs = ground_vs, fs = own_fs, nb = 3, depth = cull = true; break;
     /* Meshes lit here: their second and third arrays are what to light. */
+    case K_LIT_FINE: vs = lit_vs, fs = lit_fs, nb = 3, depth = write = cull = true; break;
     case K_LIT: vs = lit_vs, nb = 3, depth = write = cull = true; break;
+    case K_LIT_RECEIVER_FINE: vs = lit_vs, fs = lit_receiver_fs, nb = 3, depth = write = cull = true; break;
     case K_LIT_RECEIVER: vs = lit_vs, fs = receiver_fs, nb = 3, depth = write = cull = true; break;
     case K_DECAL: nb = 2, depth = true; break;
     case K_LIT_DECAL: vs = lit_vs, nb = 3, depth = true; break;
@@ -552,7 +657,8 @@ static WGPURenderPipeline pipeline_make(int kind, int32_t units, float slope)
     ds.depthBiasSlopeScale = slope;
 
     WGPURenderPipelineDescriptor desc = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
-    desc.layout = kind == K_CAST || kind == K_CAST_PLACED || kind == K_CAST_PART ? cast_layout : scene ? scene_layout : post_layout;
+    const bool ground = textured(kind);
+    desc.layout = kind == K_CAST || kind == K_CAST_PLACED || kind == K_CAST_PART ? cast_layout : ground ? ground_layout : scene ? scene_layout : post_layout;
     desc.vertex.module = vs;
     desc.vertex.entryPoint = STR("main");
     desc.vertex.bufferCount = nb;
@@ -674,6 +780,14 @@ void zg_init(uint32_t atlas_size, const uint8_t *mask, uint32_t width, uint32_t 
     pl.bindGroupLayoutCount = 2;
     pl.bindGroupLayouts = both;
     scene_layout = wgpuDeviceCreatePipelineLayout(device, &pl);
+    /* (The ground's has its texture after the atlas.) */
+    WGPUBindGroupLayout tiles_layout = ground_texture_layout();
+    WGPUBindGroupLayout three[3] = { block_layout, depth_layout, tiles_layout };
+    pl.bindGroupLayoutCount = 3;
+    pl.bindGroupLayouts = three;
+    ground_layout = wgpuDeviceCreatePipelineLayout(device, &pl);
+    pl.bindGroupLayoutCount = 2;
+    pl.bindGroupLayouts = both;
     both[1] = colour_layout;
     post_layout = wgpuDeviceCreatePipelineLayout(device, &pl);
     /* (The casters are drawn into the atlas: they have the block alone.) */
@@ -682,11 +796,14 @@ void zg_init(uint32_t atlas_size, const uint8_t *mask, uint32_t width, uint32_t 
     atlas_group = texture_group(depth_layout, atlas_view, false);
     font_group = font_make(colour_layout, mask, width, height);
     smoke_group = smoke_make(colour_layout);
+    ground_group = ground_make(tiles_layout);
 
     cast_vs = module_of("cast.vert.spv");
     flat_vs = module_of("flat.vert.spv"), flat_fs = module_of("flat.frag.spv");
     receiver_vs = module_of("receiver.vert.spv"), receiver_fs = module_of("receiver.frag.spv");
     ground_vs = module_of("ground.vert.spv"), own_fs = module_of("own.frag.spv");
+    ground_fs = module_of("ground.frag.spv"), ground_flat_fs = module_of("ground_flat.frag.spv");
+    lit_fs = module_of("lit.frag.spv"), lit_receiver_fs = module_of("lit_receiver.frag.spv");
     lit_vs = module_of("lit.vert.spv");
     placed_vs = module_of("placed.vert.spv"), placed_cast_vs = module_of("placed_cast.vert.spv");
     part_vs = module_of("part.vert.spv"), part_cast_vs = module_of("part_cast.vert.spv");
@@ -715,6 +832,10 @@ void zg_init(uint32_t atlas_size, const uint8_t *mask, uint32_t width, uint32_t 
     pipeline_of(K_LIT_RECEIVER, plain);
     pipeline_of(K_LIT_PLACED, plain);
     pipeline_of(K_LIT_PART, plain);
+    pipeline_of(K_LIT_FINE, plain);
+    pipeline_of(K_LIT_RECEIVER_FINE, plain);
+    pipeline_of(K_LIT_PLACED_FINE, plain);
+    pipeline_of(K_LIT_PART_FINE, plain);
     pipeline_of(K_DECAL, overlay);
     pipeline_of(K_LIT_DECAL, overlay);
     pipeline_of(K_SMOKE, plain);
@@ -893,8 +1014,11 @@ uint32_t zg_frame(const zg_frame_t *f, uint64_t tag, uint32_t height, uint32_t f
             const zg_state *st = &f->states[d->state];
             if (!now || (now->kind == K_SMOKE) != (d->kind == K_SMOKE))
                 wgpuRenderPassEncoderSetBindGroup(pass, 1, d->kind == K_SMOKE ? smoke_group : atlas_group, 0, NULL);
-            if (!now || now->kind != d->kind || now->bias[0] != d->bias[0] || now->bias[1] != d->bias[1])
+            if (!now || now->kind != d->kind || now->bias[0] != d->bias[0] || now->bias[1] != d->bias[1]) {
                 wgpuRenderPassEncoderSetPipeline(pass, pipeline_of((int)d->kind, d->bias));
+                if (textured((int)d->kind))
+                    wgpuRenderPassEncoderSetBindGroup(pass, 2, ground_group, 0, NULL);
+            }
             if (!by || by->depth[0] != st->depth[0] || by->depth[1] != st->depth[1])
                 wgpuRenderPassEncoderSetViewport(pass, 0.0f, 0.0f, (float)scene_width, (float)scene_height, st->depth[0], st->depth[1]);
             if (st != by) {
@@ -902,7 +1026,7 @@ uint32_t zg_frame(const zg_frame_t *f, uint64_t tag, uint32_t height, uint32_t f
                 wgpuRenderPassEncoderSetBindGroup(pass, 0, block_group, 1, &at);
             }
             now = d, by = st;
-            draw(pass, d->indexed, d->first, d->count, d->base, d->places, d->kind == K_LIT_PART);
+            draw(pass, d->indexed, d->first, d->count, d->base, d->places, d->kind == K_LIT_PART || d->kind == K_LIT_PART_FINE);
         }
         wgpuRenderPassEncoderEnd(pass);
         wgpuRenderPassEncoderRelease(pass);

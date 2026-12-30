@@ -5,7 +5,7 @@
 
 use chopper_world::math::Vec3;
 
-/// A material: its number is its tile's place in `assets/surface/surface.rgba`, plus 1 (0: none). It
+/// A material: its number is its tile's place in `assets/surface/surface.ktx2`, plus 1 (0: none). It
 /// goes to the GPU in the high four bits of a face's colour's fourth byte (`Lit::surfaced`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]

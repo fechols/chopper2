@@ -1,16 +1,17 @@
-"""Bake the ground's texture: `ground.rgba` from the tiles beside this file.
+"""Bake the ground tiles beside this file into `ground.ktx2`.
 
     python assets/ground/bake.py [--preview preview.png]
 
 Each tile (a seamless square PNG, one for each class of ground that has one) becomes a layer of
-SIDE x SIDE texels with every mip. A texel is not a colour: it is half of what the face's lit colour
+SIDE x SIDE texels with every mip. A texel stores half of what the face's lit colour
 is scaled by (texture.glsl), so 127.5 leaves the colour as it is. A tile's average is brought to
 exactly that, so a class's colour stays the one it is baked and lit with, and its small mips fade
-to no texture at all. The file is a mip after another, each every layer's rows (zg.c's
-ground_make). Needs numpy and Pillow; the cartridge's build copies the file it wrote.
+to no texture at all. Rebuilding the file needs NumPy, Pillow and the KTX-Software CLI.
 """
 import argparse
 from pathlib import Path
+import subprocess
+import tempfile
 
 import numpy as np
 from PIL import Image
@@ -61,6 +62,29 @@ def scale(path, spread):
     return np.clip(r, 0, 2)
 
 
+def encode(path, layers):
+    """Give ktx each mip's layers in order, keeping the linear, floating-point box filter."""
+    levels = SIDE.bit_length()
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        inputs = []
+        for mip in range(levels):
+            for layer, r in enumerate(layers):
+                name = f"{mip}-{layer}.rgb"
+                rgb = np.clip(np.rint(r * 127.5), 0, 255).astype(np.uint8)
+                (Path(tmp) / name).write_bytes(rgb.tobytes())
+                inputs.append(name)
+            if mip + 1 < levels:
+                layers = [halve(r) for r in layers]
+        subprocess.run([
+            "ktx", "create", "--raw", "--format", "R8G8B8_UNORM",
+            "--width", str(SIDE), "--height", str(SIDE),
+            "--levels", str(levels), "--layers", str(len(layers)),
+            "--encode", "uastc", "--uastc-quality", "4", *inputs, path.name,
+        ], cwd=tmp, check=True)
+        subprocess.run(["ktx", "validate", path.name], cwd=tmp, check=True)
+        (Path(tmp) / path.name).replace(path)
+
+
 def bake(here, file, tiles, doc):
     """`file` in folder `here` from its `tiles` (each a name and a spread): this script, and
     assets/surface/bake.py with the meshes' materials."""
@@ -68,17 +92,8 @@ def bake(here, file, tiles, doc):
     parser.add_argument("--preview", type=Path, help="also write the layers side by side, as they scale mid grey")
     args = parser.parse_args()
     layers = [scale(here / f"{name}.png", spread) for name, spread in tiles]
-    out = bytearray()
-    level = layers
-    while True:
-        for r in level:
-            rgb = np.clip(np.rint(r * 127.5), 0, 255).astype(np.uint8)
-            out += np.dstack([rgb, np.full(rgb.shape[:2], 255, dtype=np.uint8)]).tobytes()
-        if level[0].shape[0] == 1:
-            break
-        level = [halve(r) for r in level]
-    (here / file).write_bytes(out)
-    print(f"{file}: {len(tiles)} layers of {SIDE}x{SIDE}, {len(out)} bytes")
+    encode(here / file, layers)
+    print(f"{file}: {len(tiles)} layers of {SIDE}x{SIDE}, {(here / file).stat().st_size} bytes")
     if args.preview:
         cols = 4
         rows = -(-len(layers) // cols)
@@ -90,4 +105,4 @@ def bake(here, file, tiles, doc):
 
 
 if __name__ == "__main__":
-    bake(Path(__file__).resolve().parent, "ground.rgba", LAYERS, __doc__)
+    bake(Path(__file__).resolve().parent, "ground.ktx2", LAYERS, __doc__)

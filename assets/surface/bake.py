@@ -1,11 +1,10 @@
-"""Bake the meshes' texture: `surface.rgba` from the tiles beside this file.
+"""Bake the mesh material tiles beside this file into `surface.ktx2`.
 
     python assets/surface/bake.py [--preview preview.png]
 
 A seamless square PNG for each material a mesh's faces can be of (chopper2-render's surface.rs)
-becomes a layer, as assets/ground/bake.py makes the ground's and with its code: a texel is half of
-what the face's lit colour is scaled by, and a tile's average leaves the colour as it is. Needs
-numpy and Pillow; the cartridge's build copies the file it wrote.
+becomes a layer. The shared ground baker scales each tile so its average leaves the face's lit
+colour unchanged. Rebuilding the file needs NumPy, Pillow and the KTX-Software CLI.
 """
 import importlib.util
 from pathlib import Path
@@ -22,4 +21,4 @@ if __name__ == "__main__":
     spec = importlib.util.spec_from_file_location("ground_bake", here.parent / "ground" / "bake.py")
     ground = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ground)
-    ground.bake(here, "surface.rgba", LAYERS, __doc__)
+    ground.bake(here, "surface.ktx2", LAYERS, __doc__)

@@ -46,6 +46,14 @@
     "cover.ktx2": {
       "kind": "rgba",
       "srgb": true
+    },
+    "ground.ktx2": {
+      "kind": "rgba",
+      "srgb": false
+    },
+    "surface.ktx2": {
+      "kind": "rgba",
+      "srgb": false
     }
   }
 }

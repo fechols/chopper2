@@ -24,9 +24,11 @@ sh zeus2/build.sh
 
 Set `ZEUS2` to use another SDK checkout or `ZEUS_BIN` to select another directory containing `zeus2` and `zeus-cart`. The build bakes the island, compiles the shaders, packs the cartridge and validates it. The required art, speech, fonts and music are in ordinary Git files. No audio encoder is needed to build the game.
 
-The ground's texture is twelve seamless tiles in `assets/ground`, one for each kind of ground, baked into `ground.rgba` beside them. The build copies that file. After changing a tile, run `python3 assets/ground/bake.py` (it needs NumPy and Pillow) and build again.
+The twelve ground tiles in `assets/ground` are baked into `ground.ktx2`. The fifteen material tiles in `assets/surface` are baked into `surface.ktx2`. Nearby units, vehicles, buildings, trees and rocks use the material selected for each face in `crates/chopper2-render/src/surface.rs`.
 
-The meshes outside the cockpit (units, vehicles, buildings, trees, rocks) take fifteen more tiles from `assets/surface`, one for each material, baked into `surface.rgba` by `python3 assets/surface/bake.py`. A face's material is told from what the thing is and from the face's colour (`crates/chopper2-render/src/surface.rs`), and shows on what is near.
+The build copies both files from the checkout. After editing a tile, run `python3 assets/ground/bake.py` or `python3 assets/surface/bake.py` and rebuild. The bakers need NumPy, Pillow and the `ktx` command from [KTX-Software 4.4.2](https://github.com/KhronosGroup/KTX-Software/releases/tag/v4.4.2) on your PATH.
+
+Each tile stores linear RGB multipliers in UASTC with nine mip levels from 256×256 to 1×1. The tiles are opaque. The manifest uses `"kind": "rgba"` to select BC7 on supported desktops and ASTC 4×4 on the Pi 5 for higher detail. The 27-layer array uses about 2.25 MiB of texture data in either format. Zeus 2 can also use ETC2 RGBA8 or uncompressed RGBA8.
 
 The picture is 720 lines high and as wide as the display, from 16:9 through 32:9. A wider display shows more to the sides. The game reads the shape once at startup, so a window reshaped later shows the same picture inside bars.
 

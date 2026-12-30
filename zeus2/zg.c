@@ -405,7 +405,8 @@ static WGPUBindGroup smoke_make(WGPUBindGroupLayout layout)
 /* The ground's texture and the meshes' (texture.glsl; assets/ground/bake.py
  * and assets/surface/bake.py make the files): a tile for each class of ground
  * and then one for each material, a layer each, with every mip, repeated.
- * Group 2 of the ground's pipelines and the lit meshes'. 9 MB on the GPU. */
+ * The tiles are opaque. Use the manifest's rgba targets for the extra
+ * detail of BC7 and ASTC over BC1 and ETC2 RGB. */
 enum { GROUND_SIDE = 256, GROUND_TILES = 12, SURFACE_TILES = 15, GROUND_LAYERS = GROUND_TILES + SURFACE_TILES, GROUND_MIPS = 9 };
 static WGPUBindGroupLayout ground_texture_layout(void)
 {
@@ -426,40 +427,82 @@ static WGPUBindGroupLayout ground_texture_layout(void)
     return wgpuDeviceCreateBindGroupLayout(device, &d);
 }
 
-static WGPUBindGroup ground_make(WGPUBindGroupLayout layout)
+static WGPUTextureFormat tile_format(const char *file, uint32_t layers)
 {
+    char url[64];
+    snprintf(url, sizeof url, "%s?info", file);
+    size_t len;
+    TextureInfo *info = await_bytes(fetchArrayBuffer(url), &len);
+    need(info && len == sizeof *info && info->width == GROUND_SIDE && info->height == GROUND_SIDE &&
+         info->layers == layers && info->faces == 1 && info->mipLevelCount == GROUND_MIPS, url);
+    WGPUTextureFormat format = (WGPUTextureFormat)info->format;
+    free(info);
+    return format;
+}
+
+static WGPUTexture tile_array(void)
+{
+    const double start = performanceNow();
+    const WGPUTextureFormat format = tile_format("ground.ktx2", GROUND_TILES);
+    need(tile_format("surface.ktx2", SURFACE_TILES) == format, "matching tile formats");
+    const char *name;
+    switch (format) {
+    case WGPUTextureFormat_BC7RGBAUnorm: name = "BC7"; break;
+    case WGPUTextureFormat_ASTC4x4Unorm: name = "ASTC 4x4"; break;
+    case WGPUTextureFormat_ETC2RGBA8Unorm: name = "ETC2 RGBA8"; break;
+    case WGPUTextureFormat_RGBA8Unorm: name = "RGBA8"; break;
+    default: fprintf(stderr, "chopper2: unexpected tile format %#x\n", format); quit(1);
+    }
+    /* Each compressed format uses 16 bytes per 4x4 block, even at 2x2 and 1x1. */
+    const uint32_t block = format == WGPUTextureFormat_RGBA8Unorm ? 1 : 4;
+    const uint32_t stride = block == 1 ? 4 : 16;
     WGPUTextureDescriptor desc = WGPU_TEXTURE_DESCRIPTOR_INIT;
     desc.usage = WGPUTextureUsage_CopyDst | WGPUTextureUsage_TextureBinding;
-    desc.format = WGPUTextureFormat_RGBA8Unorm;
+    desc.format = format;
     desc.size = (WGPUExtent3D){ GROUND_SIDE, GROUND_SIDE, GROUND_LAYERS };
     desc.mipLevelCount = GROUND_MIPS;
     WGPUTexture tex = wgpuDeviceCreateTexture(device, &desc);
     need(tex != NULL, "ground texture");
-    static const struct { const char *name; uint32_t first, layers; } files[2] = {
-        { "ground.rgba", 0, GROUND_TILES }, { "surface.rgba", GROUND_TILES, SURFACE_TILES } };
-    for (size_t k = 0; k < 2; k++) {
-        const uint32_t layers = files[k].layers;
-        size_t len, want = 0, at = 0;
-        for (uint32_t m = 0; m < GROUND_MIPS; m++) want += (size_t)layers * (GROUND_SIDE >> m) * (GROUND_SIDE >> m) * 4;
-        uint8_t *bytes = await_bytes(fetchArrayBuffer(files[k].name), &len);
-        need(bytes && len == want, files[k].name);
-        /* A file is a mip after another, each every layer's rows. */
-        for (uint32_t m = 0; m < GROUND_MIPS; m++) {
-            const uint32_t side = GROUND_SIDE >> m;
-            WGPUTexelCopyTextureInfo dst = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
-            dst.texture = tex;
-            dst.mipLevel = m;
-            dst.origin.z = files[k].first;
-            WGPUTexelCopyBufferLayout rows = WGPU_TEXEL_COPY_BUFFER_LAYOUT_INIT;
-            rows.bytesPerRow = side * 4;
-            rows.rowsPerImage = side;
-            const WGPUExtent3D size = { side, side, layers };
-            const size_t n = (size_t)layers * side * side * 4;
-            wgpuQueueWriteTexture(queue, &dst, bytes + at, n, &rows, &size);
-            at += n;
+    uint32_t bytes = 0;
+    for (uint32_t m = 0; m < GROUND_MIPS; m++) {
+        /* Fetch one mip at a time. Zeus transcodes each image directly into
+         * a native buffer we can pass on to the queue without a Wasm copy. */
+        WebPromise pending[GROUND_LAYERS];
+        for (uint32_t i = 0; i < GROUND_LAYERS; i++) {
+            char url[64];
+            const bool ground = i < GROUND_TILES;
+            snprintf(url, sizeof url, "%s?level=%u&layer=%u", ground ? "ground.ktx2" : "surface.ktx2",
+                     m, ground ? i : i - GROUND_TILES);
+            pending[i] = fetchArrayBuffer(url);
         }
-        free(bytes);
+        const uint32_t across = ((GROUND_SIDE >> m) + block - 1) / block;
+        const WGPUExtent3D size = { across * block, across * block, 1 };
+        WGPUTexelCopyBufferLayout rows = WGPU_TEXEL_COPY_BUFFER_LAYOUT_INIT;
+        rows.bytesPerRow = across * stride;
+        rows.rowsPerImage = across;
+        WGPUTexelCopyTextureInfo dst = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+        dst.texture = tex;
+        dst.mipLevel = m;
+        for (uint32_t i = 0; i < GROUND_LAYERS; i++) {
+            WebBuffer image = await_buffer(pending[i]);
+            need(image && webBufferSize(image) == rows.bytesPerRow * across, "transcoded tile");
+            dst.origin.z = i;
+            pending[i] = webQueueWriteTextureAsync(queue, &dst, image, &rows, &size);
+            webBufferRelease(image);
+        }
+        for (uint32_t i = 0; i < GROUND_LAYERS; i++) {
+            need(webPromiseGetState(await(pending[i])) == WEB_FULFILLED, "tile upload");
+            webPromiseRelease(pending[i]);
+        }
+        bytes += rows.bytesPerRow * across * GROUND_LAYERS;
     }
+    printf("Chopper 2: tiles %s, %u bytes, loaded in %u ms\n", name, bytes, (uint32_t)(performanceNow() - start));
+    return tex;
+}
+
+static WGPUBindGroup ground_make(WGPUBindGroupLayout layout)
+{
+    WGPUTexture tex = tile_array();
     WGPUTextureViewDescriptor vd = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
     vd.dimension = WGPUTextureViewDimension_2DArray;
     WGPUTextureView view = wgpuTextureCreateView(tex, &vd);
@@ -707,11 +750,15 @@ void zg_init(uint32_t atlas_size, const uint8_t *mask, uint32_t width, uint32_t 
     answer(wgpuInstanceRequestAdapter(instance, NULL, adapter_info));
     need(adapter != NULL, "WebGPU adapter");
     WGPUDeviceDescriptor device_desc = WGPU_DEVICE_DESCRIPTOR_INIT;
-    const WGPUFeatureName timestamp = WGPUFeatureName_TimestampQuery;
-    if (wgpuAdapterHasFeature(adapter, timestamp)) {
-        device_desc.requiredFeatureCount = 1;
-        device_desc.requiredFeatures = &timestamp;
-    }
+    const WGPUFeatureName optional[] = {
+        WGPUFeatureName_TimestampQuery, WGPUFeatureName_TextureCompressionBC,
+        WGPUFeatureName_TextureCompressionASTC, WGPUFeatureName_TextureCompressionETC2
+    };
+    enum { N_FEATURES = sizeof optional / sizeof optional[0] };
+    WGPUFeatureName features[N_FEATURES];
+    for (size_t i = 0; i < N_FEATURES; i++)
+        if (wgpuAdapterHasFeature(adapter, optional[i])) features[device_desc.requiredFeatureCount++] = optional[i];
+    device_desc.requiredFeatures = features;
     device_desc.uncapturedErrorCallbackInfo.callback = on_error;
     WGPURequestDeviceCallbackInfo device_info = WGPU_REQUEST_DEVICE_CALLBACK_INFO_INIT;
     device_info.mode = WGPUCallbackMode_WaitAnyOnly;

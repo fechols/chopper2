@@ -1,4 +1,4 @@
-![Chopper 2 cockpit at 460 feet in heavy rain, with lightning striking the ridge left of the mountain pass](docs/cockpit.png)
+![Chopper 2 cockpit view at 460 feet in heavy rain, with forked lightning striking the rocky ridge left of the mountain pass](docs/cockpit.png)
 
 # CHOPPER 2
 

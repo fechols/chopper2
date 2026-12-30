@@ -605,6 +605,8 @@ pub struct DrawList {
     pub shade: Vec<[u8; 4]>,
     pub idx: Vec<u16>,
     pub draws: Vec<Draw>,
+    /// Scratch space reused to defer terrain and overlays until the end of the opaque draws.
+    deferred: Vec<Draw>,
     pub casts: Vec<Cast>,
     /// Cockpit and HUD glyphs, in clip space.
     pub letters: Vec<crate::letters::Vertex>,
@@ -677,6 +679,7 @@ impl Default for DrawList {
             shade: Vec::new(),
             idx: Vec::new(),
             draws: Vec::new(),
+            deferred: Vec::new(),
             casts: Vec::new(),
             letters: Vec::new(),
             line_pos: Vec::new(),
@@ -734,6 +737,19 @@ impl DrawList {
         self.state = State::default();
         self.fresh = true;
         self.keep.frame += 1;
+    }
+
+    /// The scene builds ground before any overlays. Move both together in their original order,
+    /// keeping each draw's state and geometry in place. Only other depth writers stay ahead of them.
+    pub(crate) fn terrain_last(&mut self) {
+        self.deferred.extend(self.draws.extract_if(.., |d| match d.kind {
+            Kind::Flat | Kind::Receiver | Kind::Lit | Kind::LitReceiver | Kind::LitPlaced | Kind::LitPart => false,
+            Kind::Ground | Kind::GroundFlat | Kind::GroundOwn => true,
+            Kind::Overlay | Kind::Decal | Kind::LitDecal | Kind::Wire => true,
+            #[cfg(any(not(feature = "std"), test))]
+            Kind::Smoke => true,
+        }));
+        self.draws.append(&mut self.deferred);
     }
 
     pub(crate) fn current_projection(&self) -> Mat4 {self.state.projection}
@@ -1023,6 +1039,23 @@ impl DrawList {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn terrain_follows_opaque_geometry_and_precedes_overlays() {
+        use Kind::*;
+        let mut list = DrawList::default();
+        let kinds = [LitReceiver, GroundFlat, Ground, GroundOwn, LitPlaced, Lit, LitDecal, LitPart, Decal, Flat, Wire, Flat, Smoke];
+        for kind in kinds {
+            list.to_eye(Mat4::IDENTITY);
+            list.plain(kind, &[[0.; 3]; 3], &[[0; 4]; 3]);
+        }
+        list.terrain_last();
+        let order: Vec<_> = list.draws.iter().map(|d| (d.kind, d.state)).collect();
+        assert_eq!(order, [
+            (LitReceiver, 0), (LitPlaced, 4), (Lit, 5), (LitPart, 7), (Flat, 9), (Flat, 11),
+            (GroundFlat, 1), (Ground, 2), (GroundOwn, 3), (LitDecal, 6), (Decal, 8), (Wire, 10), (Smoke, 12),
+        ]);
+    }
 
     /// The face's colour, on its last vertex as given, is on its first as drawn; the winding is kept.
     #[test]

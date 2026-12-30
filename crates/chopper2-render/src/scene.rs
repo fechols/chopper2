@@ -1,7 +1,6 @@
-//! A frame of the world (forked from chopperfpga's `chopper-render`): the sun's shadow atlas's casters,
-//! the haze to clear to, the cockpit (first, in the front of the depth range: what it covers the world
-//! then fails the depth test for), the camera, the fog, and the terrain, the helicopter's own sharp shadow,
-//! the scenery and units, the effects.
+//! A frame of the world (forked from chopperfpga's `chopper-render`). After the shadow atlas, the
+//! cockpit and opaque world fill depth first so the GPU can reject hidden terrain early. The ground
+//! shadow, decals, night vision and smoke follow the terrain.
 #[cfg(not(feature = "std"))]
 #[allow(unused_imports)]
 use chopper_nostd::prelude::*;
@@ -293,6 +292,8 @@ impl SceneRenderer {
         list.to_eye(camera.view());
         clouds::stars(list, camera, sky.night * (1.0 - air.cloud) * (1.0 - sky.fog * 0.8 * (1.0 - clouds::above(camera.eye.y))));
         crate::probe::lap(5);
+        // Give terrain first claim on the world's geometry budget and select its leaves for night
+        // vision. The GPU draws it later, once the other opaque geometry has written depth.
         self.terrain.draw(list, &world.terrain, &world.heightfield, camera, shadows.then_some(&self.shadow));
         crate::probe::lap(6);
         if self.shadow.own_active {
@@ -341,6 +342,8 @@ impl SceneRenderer {
         #[cfg(not(feature = "std"))]
         self.effects.draw_smoke(list, camera, self.living.environment.detail.full());
         crate::probe::lap(12);
+        list.terrain_last();
+        crate::probe::lap(6); // Count draw ordering with terrain preparation.
     }
 }
 
